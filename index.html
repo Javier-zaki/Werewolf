@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Werewolf online</title>
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--fg:#f1efff;--card:#ffffff14;--line:#ffffff30;--acc:#ffca5c}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:500 16px/1.5 Nunito,system-ui,sans-serif;color:var(--fg);background:linear-gradient(#0b1030,#2b1e55) fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body[data-phase=day]{background:linear-gradient(#1f5f8b,#7a3f56) fixed}
+body[data-phase=end]{background:linear-gradient(#3b1430,#12102b) fixed}
+body>p,#bar{max-width:26rem;margin:.5rem auto;padding:0 1rem;font-size:.85rem}
+#app{max-width:26rem;margin:auto;padding:1rem}
+h1{font:700 3rem/1.1 'Grenze Gotisch',serif;text-align:center;margin:.3rem 0;color:var(--acc)}
+.sky{font-size:4.5rem;text-align:center;filter:drop-shadow(0 0 1.5rem #ffca5c80)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.8rem 1rem;margin:.7rem 0;text-align:center}
+.role{display:flex;gap:.8rem;align-items:center;text-align:left;border-color:var(--acc)}
+.role span{font-size:2.8rem}
+input,button{width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:.8rem;padding:.8rem;margin:.3rem 0}
+button{cursor:pointer;font-weight:800}
+button:disabled{cursor:default;opacity:.55}
+.go{background:var(--acc);color:#241600;border:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.grid button{margin:0;padding:.7rem .2rem;overflow-wrap:anywhere}
+.grid button:disabled{opacity:.8}
+.grid b{display:block;font-size:2rem}
+.grid small{display:block;min-height:1.5em;font-weight:500}
+.grid .can{border-color:var(--acc)}
+.grid .sel{background:#ffca5c45;outline:3px solid var(--acc)}
+.grid .dead{opacity:.35;filter:grayscale(1)}
+#fx{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:1rem;color:#fff;font-size:1.3rem;animation:in .3s}
+#fx.kill,#fx.vote{background:#3a0710f5}#fx.save,#fx.guard{background:#08284af5}#fx.seer{background:#210c42f5}
+.stage{position:relative;width:12rem;height:13rem;display:grid;place-items:center;font-size:6rem}
+.stage>*{grid-area:1/1}
+.kill .victim{animation:die 1s 1s forwards}
+.slash{width:14rem;height:.5rem;background:#ff3b4e;box-shadow:0 0 1rem #ff3b4e;rotate:-45deg;scale:0 1;animation:slash .35s .8s forwards}
+.slash+.slash{rotate:45deg;animation-delay:1.1s}
+.kill .stage{animation:shake .5s .9s}
+.vote .victim{animation:drop 1.2s 1s forwards}
+.shield{font-size:10rem;opacity:.9;animation:shield .8s .3s both}
+.ring{width:8rem;height:8rem;border:.3rem solid #7fd4ff;border-radius:50%;animation:ring 1.2s .6s 3 both}
+.card{width:9rem;height:12rem;transform-style:preserve-3d;animation:flip 1s 1.8s forwards}
+.card>div{position:absolute;inset:0;display:grid;place-items:center;align-content:center;border-radius:1rem;border:.2rem solid #f2c14e;background:#35205f;backface-visibility:hidden}
+.card>div+div{transform:rotateY(180deg);font-size:4rem}
+.card small{font-size:1.2rem}
+.eye{animation:peek 1.8s forwards;z-index:1}
+@keyframes in{from{opacity:0}}
+@keyframes die{to{rotate:90deg;translate:0 3rem;filter:grayscale(1);opacity:.35}}
+@keyframes drop{to{translate:0 60vh;rotate:200deg;opacity:0}}
+@keyframes slash{to{scale:1 1}}
+@keyframes shake{25%{translate:-1rem}50%{translate:1rem}75%{translate:-.5rem}}
+@keyframes shield{from{scale:3;opacity:0}}
+@keyframes ring{from{scale:.5;opacity:1}to{scale:2.2;opacity:0}}
+@keyframes flip{to{transform:rotateY(180deg)}}
+@keyframes peek{30%{translate:-3rem}60%{translate:3rem}90%{opacity:1}to{opacity:0;scale:2}}
+</style></head><body><div id="app"></div>
+<script>
+const app=document.getElementById('app');
+let key=localStorage.wwKey||(localStorage.wwKey=Math.random().toString(36).slice(2));
+let session,timer,last='';
+const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;app.append(e);return e};
+
+const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
+function home(msg){
+  clearTimeout(timer);app.textContent='';document.body.dataset.phase='night';
+  add(app,'div','🌕','sky');add(app,'h1','Werewolf');
+  add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
+  if(msg)add(app,'div',msg,'box');
+  const name=add(app,'input','');name.placeholder='Nama kamu';name.maxLength=16;
+  add(app,'button','Buat room baru','go').onclick=()=>connect(name.value,'');
+  const code=add(app,'input','');code.placeholder='Kode room';code.maxLength=5;
+  code.value=new URLSearchParams(location.search).get('room')||'';
+  add(app,'button','Gabung room').onclick=()=>code.value.trim()?connect(name.value,code.value):home('Isi kode room dulu.');
+  const d=add(app,'details','','box');add(d,'summary','Cara main');
+  add(d,'p','4–12 orang. Malam hari peran khusus beraksi, siangnya semua diskusi lalu voting. Warga menang kalau semua werewolf keluar. Werewolf menang kalau jumlahnya sudah menyamai yang lain.');
+}
+
+const icon={Werewolf:'🐺',Seer:'🔮',Guardian:'🛡️',Warga:'🧑‍🌾'};
+let queue=[],playing=false,lastEvent=0,lastSeen=0,first=true;
+function play(){
+  if(playing||!queue.length)return;
+  playing=true;
+  const [type,html,text]=queue.shift();
+  const fx=document.createElement('div');fx.id='fx';fx.className=type;
+  fx.innerHTML='<div class="stage">'+html+'</div><p></p>';
+  fx.lastChild.textContent=text;
+  document.body.append(fx);
+  navigator.vibrate?.(type==='kill'?[200,100,300]:80);
+  setTimeout(()=>{fx.remove();playing=false;play()},3800);
+}
+function animate(v){
+  const s=v.seen,e=v.event;
+  if(s&&s.id>lastSeen){lastSeen=s.id;if(!first)queue.push(['seer','<div class="card"><div>❔</div><div>'+icon[s.role]+'<small>'+s.role+'</small></div></div><div class="eye">👁️</div>','Kamu mengintip '+s.name+'…'])}
+  if(e&&e.id>lastEvent){lastEvent=e.id;if(!first){
+    if(e.type==='kill')queue.push(['kill','<div class="victim">🧍</div><div class="slash"></div><div class="slash"></div>',e.name+' dimangsa werewolf!']);
+    if(e.type==='save')queue.push(['save','<div>🧍</div><div class="ring"></div><div class="shield">🛡️</div>','Serangan werewolf ditangkis!']);
+    if(e.type==='vote')queue.push(['vote','<div class="victim">'+icon[e.role]+'</div>',e.name+' dikeluarkan. Dia '+e.role+'.']);
+  }}
+  first=false;play();
+}
+
+function connect(name,room){
+  first=true;lastEvent=lastSeen=0;queue=[];
+  session={name,room,key};last='';clearTimeout(timer);send();
+}
+
+async function send(cmd){
+  clearTimeout(timer);
+  const me=session;
+  try{
+    const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...me,cmd})});
+    const v=await res.json();
+    if(me!==session)return;
+    if(v.error)return home(v.error);
+    if(!v.busy){
+      me.room=v.code;
+      const now=JSON.stringify(v);
+      if(now!==last){last=now;render(v);animate(v)}
+    }
+  }catch(e){}
+  clearTimeout(timer);
+  timer=setTimeout(send,2000);
+}
+
+const desc={Werewolf:'Mangsa satu orang tiap malam.',Seer:'Intip role satu orang tiap malam.',Guardian:'Lindungi satu orang tiap malam.',Warga:'Temukan werewolf lewat diskusi dan voting.'};
+let sel=null,selPhase='';
+function render(v){
+  app.textContent='';document.body.dataset.phase=v.phase;
+  if(v.phase!==selPhase||!v.targets.includes(sel))sel=null;
+  selPhase=v.phase;
+  add(app,'div',{lobby:'🏕️',night:'🌕',day:'☀️',end:'🏆'}[v.phase],'sky');
+  add(app,'h1',{lobby:v.code,night:'Malam',day:'Siang',end:'Selesai'}[v.phase]);
+  if(v.phase==='lobby'){
+    add(app,'div','Bagikan kode ini ke teman. '+v.players.length+' dari 12 pemain sudah masuk.','box');
+    const c=add(app,'button','Salin link undangan');c.onclick=()=>{navigator.clipboard?.writeText(location.origin+'/?room='+v.code);c.textContent='Link disalin'};
+  }else{
+    add(app,'div',v.news,'box');
+    const r=add(app,'div','','box role');add(r,'span',icon[v.role]);
+    add(r,'div',v.role+(v.alive?'':' (mati, jangan bocorin)')+'. '+desc[v.role]);
+    if(v.note)add(app,'div',v.note,'box');
+    if(v.phase!=='end')add(app,'p',v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
+  }
+  const g=add(app,'div','','grid');
+  let ok;
+  v.players.forEach((p,i)=>{
+    const can=v.targets.includes(i);
+    const b=add(g,'button','',(can?'can ':'')+(sel===i?'sel ':'')+(p.alive?'':'dead'));
+    add(b,'b',!p.alive?'🪦':p.role?icon[p.role]:'👤');add(b,'span',p.name);add(b,'small',p.role);
+    b.disabled=!can;
+    b.onclick=()=>{sel=i;render(v)};
+  });
+  if(v.targets.length){
+    ok=add(app,'button',sel===null?'Pilih pemain dulu':'Konfirmasi: '+v.players[sel].name,'go');
+    ok.disabled=sel===null;
+    ok.onclick=()=>{
+      ok.disabled=true;
+      if(v.phase==='night'&&v.role==='Guardian'){queue.push(['guard','<div>🧍</div><div class="ring"></div><div class="shield">🛡️</div>','Kamu melindungi '+v.players[sel].name]);play()}
+      send(sel);
+    };
+  }
+  if(v.host&&(v.phase==='lobby'||v.phase==='end')){
+    const b=add(app,'button',v.players.length<4?'Butuh minimal 4 orang':v.phase==='end'?'Main lagi':'Mulai game','go');
+    b.disabled=v.players.length<4;b.onclick=()=>send('start');
+  }else if(v.phase==='lobby')add(app,'p','Menunggu host memulai.');
+  if(v.host&&(v.phase==='night'||v.phase==='day'))add(app,'button','Paksa lanjut (ada yang AFK)').onclick=()=>send('skip');
+}
+home();
+</script></body></html>

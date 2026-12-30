@@ -1,0 +1,136 @@
+const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+
+async function redis(...cmd) {
+  const r = await fetch(URL_, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(cmd) });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d.result;
+}
+
+const active = r => r.phase === 'night' || r.phase === 'day';
+const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day' || p.role !== 'Warga');
+
+function start(r) {
+  const n = r.players.length;
+  if (n < 4) return;
+  const roles = ['Werewolf', 'Seer', 'Guardian', ...(n >= 7 ? ['Werewolf'] : [])];
+  while (roles.length < n) roles.push('Warga');
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
+  r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null }));
+  r.event = null;
+  r.phase = 'night'; r.news = 'Malam pertama.';
+}
+
+// Suara terbanyak; null kalau seri atau kosong
+function top(r, role) {
+  const count = r.players.map(() => 0);
+  for (const p of r.players) if (p.alive && p.pick !== null && (!role || p.role === role)) count[p.pick]++;
+  const max = Math.max(...count);
+  return max > 0 && count.indexOf(max) === count.lastIndexOf(max) ? count.indexOf(max) : null;
+}
+
+const stamp = r => (r.n = (r.n || 0) + 1);
+
+function resolve(r) {
+  if (r.phase === 'night') {
+    const kill = top(r, 'Werewolf');
+    if (kill !== null && kill !== top(r, 'Guardian')) {
+      r.players[kill].alive = false;
+      r.news = `${r.players[kill].name} dimangsa semalam.`;
+    } else r.news = 'Tidak ada korban semalam.';
+    const type = kill === null ? null : r.players[kill].alive ? 'save' : 'kill';
+    r.event = type && { id: stamp(r), type, name: type === 'kill' ? r.players[kill].name : '' };
+    r.phase = 'day';
+  } else {
+    const out = top(r);
+    if (out !== null) {
+      r.players[out].alive = false;
+      r.news = `${r.players[out].name} dikeluarkan. Perannya: ${r.players[out].role}.`;
+    } else r.news = 'Voting seri, tidak ada yang keluar.';
+    r.event = out === null ? null : { id: stamp(r), type: 'vote', name: r.players[out].name, role: r.players[out].role };
+    r.phase = 'night';
+  }
+  r.players.forEach(p => { p.pick = null; });
+  const wolves = r.players.filter(p => p.alive && p.role === 'Werewolf').length;
+  const others = r.players.filter(p => p.alive).length - wolves;
+  if (!wolves || wolves >= others) { r.phase = 'end'; r.news += wolves ? ' Werewolf menang!' : ' Warga menang!'; }
+}
+
+function targets(r, i) {
+  const me = r.players[i];
+  if (!mustAct(r, me) || me.pick !== null) return [];
+  const night = r.phase === 'night';
+  return r.players.map((p, t) => t).filter(t => r.players[t].alive
+    && (t !== i || (night && me.role === 'Guardian'))
+    && !(night && me.role === 'Werewolf' && r.players[t].role === 'Werewolf'));
+}
+
+function command(r, i, cmd) {
+  if (cmd === 'start' && i === 0 && !active(r)) return start(r);
+  if (cmd === 'skip' && i === 0 && active(r)) return resolve(r);
+  const t = Number(cmd);
+  if (!targets(r, i).includes(t)) return;
+  const me = r.players[i];
+  me.pick = t;
+  if (r.phase === 'night' && me.role === 'Seer') {
+    const { name, role } = r.players[t];
+    me.seen = { id: stamp(r), name, role };
+    me.note = `Terawangan: ${name} adalah ${role}.`;
+  }
+  if (r.players.every(p => !mustAct(r, p) || p.pick !== null)) resolve(r);
+}
+
+// Tiap pemain cuma dikirimi informasi yang boleh dia lihat
+function view(r, code, i) {
+  const me = r.players[i];
+  return {
+    code, event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
+    role: r.phase === 'lobby' ? '' : me.role,
+    targets: targets(r, i),
+    players: r.players.map((p, j) => ({
+      name: p.name, alive: p.alive,
+      role: r.phase !== 'lobby' && (r.phase === 'end' || i === j || (me.role === 'Werewolf' && p.role === 'Werewolf')) ? p.role : ''
+    }))
+  };
+}
+
+export default async function handler(req, res) {
+  const fail = msg => res.status(400).json({ error: msg });
+  if (req.method !== 'POST') return fail('Metode salah.');
+  if (!URL_ || !TOKEN) return fail('Database Redis belum disambungkan.');
+  let { room: code = '', name = '', key = '', cmd } = req.body || {};
+  name = String(name).trim(); key = String(key); code = String(code).trim().toUpperCase();
+  if (!name || name.length > 16 || !key) return fail('Nama harus 1-16 huruf.');
+  const creating = !code;
+  if (creating) code = Array.from({ length: 5 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
+  if (!/^[A-Z]{5}$/.test(code)) return fail('Room tidak ditemukan.');
+
+  // Kunci room supaya dua pilihan yang barengan tidak saling menimpa
+  const lock = `lock:${code}`;
+  let locked = false;
+  for (let n = 0; n < 40 && !locked; n++) {
+    locked = await redis('SET', lock, '1', 'NX', 'PX', 5000);
+    if (!locked) await new Promise(ok => setTimeout(ok, 100));
+  }
+  if (!locked) return res.status(503).json({ busy: true });
+  try {
+    const saved = await redis('GET', `room:${code}`);
+    if (creating && saved) return fail('Kode bentrok, coba buat lagi.');
+    if (!creating && !saved) return fail('Room tidak ditemukan.');
+    const r = saved ? JSON.parse(saved) : { phase: 'lobby', news: '', players: [] };
+    let i = r.players.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+    if (i >= 0 && r.players[i].key !== key) return fail('Nama sudah dipakai.');
+    if (i < 0) {
+      if (r.phase !== 'lobby') return fail('Game sudah mulai.');
+      if (r.players.length >= 12) return fail('Room penuh (12 orang).');
+      i = r.players.push({ name, key, role: 'Warga', alive: true, pick: null, note: '' }) - 1;
+      cmd = undefined;
+    }
+    if (cmd !== undefined) command(r, i, cmd);
+    await redis('SET', `room:${code}`, JSON.stringify(r), 'EX', 21600);
+    return res.status(200).json(view(r, code, i));
+  } finally {
+    await redis('DEL', lock);
+  }
+}
