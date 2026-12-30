@@ -64,7 +64,47 @@ button:disabled{cursor:default;opacity:.55}
 #log .wolf b{color:#ff8a95}
 #say{display:flex;gap:.5rem;align-items:center}
 #say button{width:auto}
-</style></head><body><div id="app"></div>
+/* suasana desa */
+body{padding-bottom:calc(4rem + env(safe-area-inset-bottom))}
+#scene{position:fixed;inset:0;z-index:-1;pointer-events:none}
+#stars{position:absolute;inset:0;background-image:radial-gradient(#fff 1px,transparent 1.6px),radial-gradient(#fffa 1px,transparent 1.4px);background-size:97px 113px,61px 71px;background-position:10px 20px,40px 50px;animation:twinkle 4s ease-in-out infinite alternate}
+body[data-phase=day] #stars{display:none}
+#scene svg{position:absolute;bottom:0;width:100%;height:22vh;fill:#07091c;opacity:.75}
+.box{box-shadow:0 .5rem 1.5rem #0004}
+.go{box-shadow:0 .25rem 0 #a9761f}
+button:not(:disabled):active{translate:0 2px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:.5rem;margin:.4rem 0}
+.cards div{border:2px solid #f2c14e99;border-radius:.8rem;background:linear-gradient(160deg,#3b2a6b,#1a1440);text-align:center;padding:.7rem .4rem;font-size:.85rem;line-height:1.35}
+.cards i{display:block;font-style:normal;font-size:2.2rem}
+.cards b{display:block}
+.cards .soon{border-style:dashed;border-color:#fff5;background:#0005;color:#c9c5e0}
+.cards .soon i{filter:grayscale(1);opacity:.6}
+h3{margin:1rem 0 .2rem}
+#wm{position:fixed;left:50%;translate:-50%;bottom:calc(.6rem + env(safe-area-inset-bottom));z-index:8;white-space:nowrap;background:#0b0d22e6;border:1px solid var(--line);border-radius:2rem;padding:.4rem 1rem;color:var(--fg);font-size:.85rem;text-decoration:none}
+#wm b{color:var(--acc)}
+#mute{position:fixed;top:calc(.6rem + env(safe-area-inset-top));right:.6rem;z-index:10;width:2.8rem;height:2.8rem;padding:0;margin:0;border-radius:50%;background:#0b0d22cc}
+/* menang / kalah */
+#fx.win{background:radial-gradient(#7a5310,#1b1030 75%)}
+#fx.lose{background:radial-gradient(#45101c,#05050c 75%)}
+#fx.win,#fx.lose{overflow:hidden;cursor:pointer}
+#fx h2{font:700 3.5rem/1.1 'Grenze Gotisch',serif;margin:0;animation:pop .7s .2s both}
+#fx.win h2{color:var(--acc)}
+#fx.lose h2{color:#ff6b7a}
+.win .stage{animation:hop .8s ease-in-out infinite alternate}
+.lose .stage{animation:sink 2s .4s forwards}
+.bit{position:absolute;top:-2rem;font-size:1.5rem;z-index:-1;animation:fall linear infinite;pointer-events:none}
+@keyframes twinkle{to{opacity:.35}}
+@keyframes pop{from{scale:3;opacity:0}}
+@keyframes hop{to{translate:0 -1.5rem}}
+@keyframes sink{to{translate:0 2rem;rotate:-12deg;filter:grayscale(1);opacity:.6}}
+@keyframes fall{to{translate:0 110vh;rotate:540deg}}
+@media (prefers-reduced-motion:reduce){#stars,.bit,.win .stage{animation:none}.bit{display:none}}
+</style></head><body>
+<div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div>
+<button id="mute" aria-label="Musik"></button>
+<a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a>
+<div id="app"></div>
 <div id="chat" hidden><h3>Diskusi</h3><div id="log"></div><div id="say"><input id="msg" maxlength="200" autocomplete="off"><button id="kirim" class="go">Kirim</button></div></div>
 <div id="foot"></div>
 <script>
@@ -111,7 +151,7 @@ const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;
 
 const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
 function home(msg){
-  chat.hidden=true;msg_.value='';
+  chat.hidden=true;msg_.value='';setMood('lobby');
   clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
   add(app,'div','🌕','sky');add(app,'h1','Werewolf');
   add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
@@ -121,8 +161,72 @@ function home(msg){
   const code=add(app,'input','');code.placeholder='Kode room';code.maxLength=5;
   code.value=new URLSearchParams(location.search).get('room')||'';
   add(app,'button','Gabung room').onclick=()=>code.value.trim()?connect(name.value,code.value):home('Isi kode room dulu.');
+  cards(app);
   const d=add(app,'details','','box');add(d,'summary','Cara main');
   add(d,'p','4–12 orang. Malam hari peran khusus beraksi, siangnya semua diskusi lalu voting. Warga menang kalau semua werewolf keluar. Werewolf menang kalau jumlahnya sudah menyamai yang lain.');
+}
+
+// ---- musik: lagu di lobby, iringan synth saat game ----
+const lagu=new Audio('/lobby.mp3');lagu.loop=true;lagu.volume=.5;lagu.preload='none';
+const muteBtn=document.getElementById('mute');
+let muted=localStorage.wwMute==='1',mood='lobby',ac,loop,step=0;
+function tone(freq,dur,vol,type='sine',delay=0){
+  if(!ac||muted)return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+delay;
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.4,dur/4));g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+function beat(){
+  if(mood==='night'){
+    if(step%8===0){tone(55,6,.12,'triangle');tone(82.4,6,.06)}
+    if(step%3===0)tone([220,261.6,329.6,311.1][(step/3)%4],2.5,.06);
+  }else if(mood==='day'){
+    if(step%8===0)tone(130.8,4,.07,'triangle');
+    tone([392,440,523.3,587.3,659.3,523.3,440,587.3][step%8],.7,.05,'triangle');
+  }
+  step++;
+}
+function music(){
+  muteBtn.textContent=muted?'🔇':'🔊';
+  if(!muted&&mood==='lobby')lagu.play().catch(()=>{});else lagu.pause();
+  if(ac&&!loop)loop=setInterval(beat,600);
+}
+function setMood(m){if(m!==mood){mood=m;step=0;music()}}
+function unlock(){
+  const A=window.AudioContext||window.webkitAudioContext;
+  if(!ac&&A)ac=new A();
+  ac?.resume();music();
+}
+addEventListener('pointerdown',e=>{if(e.target!==muteBtn)unlock()});
+addEventListener('keydown',unlock);
+muteBtn.onclick=()=>{muted=!muted;localStorage.wwMute=muted?'1':'0';unlock()};
+music();
+
+// ---- kartu ----
+const aktif=[['🐺','Werewolf','Memangsa tiap malam'],['🔮','Seer','Mengintip peran'],['🛡️','Guardian','Melindungi pemain'],['🧑‍🌾','Warga','Diskusi dan voting']];
+const nanti=[['🧙','Penyihir'],['🏹','Pemburu'],['💘','Cupid'],['👑','Kepala Desa']];
+function cards(parent){
+  const list=(title,data,cls)=>{
+    add(parent,'h3',title);
+    const g=add(parent,'div','','cards');
+    for(const [ic,nama,ket] of data){
+      const c=add(g,'div','',cls);add(c,'i',ic);add(c,'b',nama);add(c,'span',ket||'🔒 Segera hadir');
+    }
+  };
+  list('Kartu yang dimainkan',aktif,'');
+  list('Kartu dalam pembuatan',nanti,'soon');
+}
+
+// ---- layar menang / kalah ----
+let lastPhase='';
+function result(v){
+  const wolves=v.news.includes('Werewolf menang'),win=wolves===(v.role==='Werewolf');
+  const bits=Array.from({length:30},(_,i)=>{
+    const ch=win?['🎉','✨','🎊','⭐'][i%4]:['💀','🥀','🩸'][i%3];
+    return '<span class="bit" style="left:'+(i*37%100)+'%;animation-duration:'+(2.5+i%5*.5)+'s;animation-delay:-'+(i%7*.6)+'s">'+ch+'</span>';
+  }).join('');
+  queue.push([win?'win':'lose','<div>'+(win?'🏆':'⚰️')+'</div>',(wolves?'Werewolf':'Warga')+' memenangkan permainan.',win?'Kamu menang!':'Kamu kalah',bits]);
 }
 
 const icon={Werewolf:'🐺',Seer:'🔮',Guardian:'🛡️',Warga:'🧑‍🌾'};
@@ -130,13 +234,21 @@ let queue=[],playing=false,lastEvent=0,lastSeen=0,first=true;
 function play(){
   if(playing||!queue.length)return;
   playing=true;
-  const [type,html,text]=queue.shift();
+  const [type,html,text,title,bits]=queue.shift();
   const fx=document.createElement('div');fx.id='fx';fx.className=type;
   fx.innerHTML='<div class="stage">'+html+'</div><p></p>';
-  fx.lastChild.textContent=text;
+  const info=fx.querySelector('p');info.textContent=text;
+  if(title){
+    const h=document.createElement('h2');h.textContent=title;fx.insertBefore(h,info);
+    (type==='win'?[523,659,784,1047]:[392,330,262,196]).forEach((f,i)=>tone(f,.8,.15,'triangle',i*.22));
+  }
+  if(bits)fx.insertAdjacentHTML('beforeend',bits);
   document.body.append(fx);
   navigator.vibrate?.(type==='kill'?[200,100,300]:80);
-  setTimeout(()=>{fx.remove();playing=false;play()},3800);
+  let done=false;
+  const close=()=>{if(done)return;done=true;fx.remove();playing=false;play()};
+  if(title)fx.onclick=close;
+  setTimeout(close,title?7000:3800);
 }
 function animate(v){
   const s=v.seen,e=v.event;
@@ -146,6 +258,9 @@ function animate(v){
     if(e.type==='save')queue.push(['save','<div>🧍</div><div class="ring"></div><div class="shield">🛡️</div>','Serangan werewolf ditangkis!']);
     if(e.type==='vote')queue.push(['vote','<div class="victim">'+icon[e.role]+'</div>',e.name+' dikeluarkan. Dia '+e.role+'.']);
   }}
+  if(!first&&v.phase==='end'&&lastPhase!=='end')result(v);
+  lastPhase=v.phase;
+  setMood(v.phase);
   first=false;play();
 }
 
@@ -219,6 +334,7 @@ function render(v){
   }else if(v.phase==='lobby')add(foot,'p','Menunggu host memulai.');
   if(v.host&&(v.phase==='night'||v.phase==='day'))add(foot,'button','Paksa lanjut (ada yang AFK)').onclick=()=>send('skip');
   add(foot,'button','Keluar room').onclick=leave;
+  if(v.phase==='lobby')cards(foot);
 }
 function resume(){
   const s=saved(),invite=new URLSearchParams(location.search).get('room');
