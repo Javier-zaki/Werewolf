@@ -52,15 +52,47 @@ button:disabled{cursor:default;opacity:.55}
 @keyframes ring{from{scale:.5;opacity:1}to{scale:2.2;opacity:0}}
 @keyframes flip{to{transform:rotateY(180deg)}}
 @keyframes peek{30%{translate:-3rem}60%{translate:3rem}90%{opacity:1}to{opacity:0;scale:2}}
+#chat{max-width:26rem;margin:auto;padding:0 1rem 1rem}
+#log{max-height:15rem;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.4rem 1rem}
+#log p{margin:.3rem 0;overflow-wrap:anywhere}
+#log b{color:var(--acc)}
+#log .wolf b{color:#ff8a95}
+#say{display:flex;gap:.5rem;align-items:center}
+#say button{width:auto}
 </style></head><body><div id="app"></div>
+<div id="chat" hidden><h3>Diskusi</h3><div id="log"></div><div id="say"><input id="msg" maxlength="200" autocomplete="off"><button id="kirim" class="go">Kirim</button></div></div>
 <script>
 const app=document.getElementById('app');
 let key=localStorage.wwKey||(localStorage.wwKey=Math.random().toString(36).slice(2));
 let session,timer,last='';
+const chat=document.getElementById('chat'),log=document.getElementById('log'),msg_=document.getElementById('msg'),kirim=document.getElementById('kirim');
+function showChat(v){
+  const bottom=chat.hidden||log.scrollHeight-log.scrollTop-log.clientHeight<40;
+  chat.hidden=false;log.textContent='';
+  for(const m of v.chat||[]){
+    const p=document.createElement('p'),b=document.createElement('b');
+    if(m.wolf)p.className='wolf';
+    b.textContent=(m.wolf?'🐺 ':'')+m.name+': ';
+    p.append(b,m.text);log.append(p);
+  }
+  if(!log.childElementCount)log.textContent='Belum ada pesan.';
+  if(bottom)log.scrollTop=log.scrollHeight;
+  msg_.disabled=kirim.disabled=!v.canChat;
+  msg_.placeholder=v.canChat?(v.phase==='night'?'Bisik sesama werewolf':'Tulis pendapatmu'):(v.alive?'Malam hari, warga tidur':'Kamu sudah mati');
+}
+async function sendChat(){
+  const text=msg_.value.trim();
+  if(!text||kirim.disabled)return;
+  msg_.value='';
+  if(!await send({chat:text})&&!msg_.value)msg_.value=text;
+}
+kirim.onclick=sendChat;
+msg_.onkeydown=e=>{if(e.key==='Enter')sendChat()};
 const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;app.append(e);return e};
 
 const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
 function home(msg){
+  chat.hidden=true;msg_.value='';
   clearTimeout(timer);app.textContent='';document.body.dataset.phase='night';
   add(app,'div','🌕','sky');add(app,'h1','Werewolf');
   add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
@@ -114,8 +146,11 @@ async function send(cmd){
     if(!v.busy){
       me.room=v.code;
       const now=JSON.stringify(v);
-      if(now!==last){last=now;render(v);animate(v)}
+      if(now!==last){last=now;render(v);showChat(v);animate(v)}
     }
+    clearTimeout(timer);
+    timer=setTimeout(send,2000);
+    return !v.busy;
   }catch(e){}
   clearTimeout(timer);
   timer=setTimeout(send,2000);
