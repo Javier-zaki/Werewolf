@@ -19,6 +19,7 @@ function start(r) {
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
   r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null }));
   r.event = null;
+  r.chat = [];
   r.phase = 'night'; r.news = 'Malam pertama.';
 }
 
@@ -81,6 +82,16 @@ function command(r, i, cmd) {
   if (r.players.every(p => !mustAct(r, p) || p.pick !== null)) resolve(r);
 }
 
+// Malam: hanya werewolf yang bisa ngobrol. Yang mati cuma bisa baca.
+const canChat = (r, p) => r.phase === 'night' ? p.alive && p.role === 'Werewolf' : p.alive || !active(r);
+
+function say(r, i, text) {
+  const me = r.players[i];
+  text = String(text).trim().slice(0, 200);
+  if (!text || !canChat(r, me)) return;
+  r.chat = [...(r.chat || []), { name: me.name, text, wolf: r.phase === 'night' }].slice(-50);
+}
+
 // Tiap pemain cuma dikirimi informasi yang boleh dia lihat
 function view(r, code, i) {
   const me = r.players[i];
@@ -88,6 +99,8 @@ function view(r, code, i) {
     code, event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
     role: r.phase === 'lobby' ? '' : me.role,
     targets: targets(r, i),
+    canChat: canChat(r, me),
+    chat: (r.chat || []).filter(m => !m.wolf || me.role === 'Werewolf' || r.phase === 'end'),
     players: r.players.map((p, j) => ({
       name: p.name, alive: p.alive,
       role: r.phase !== 'lobby' && (r.phase === 'end' || i === j || (me.role === 'Werewolf' && p.role === 'Werewolf')) ? p.role : ''
@@ -127,7 +140,8 @@ export default async function handler(req, res) {
       i = r.players.push({ name, key, role: 'Warga', alive: true, pick: null, note: '' }) - 1;
       cmd = undefined;
     }
-    if (cmd !== undefined) command(r, i, cmd);
+    if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat);
+    else if (cmd !== undefined) command(r, i, cmd);
     await redis('SET', `room:${code}`, JSON.stringify(r), 'EX', 21600);
     return res.status(200).json(view(r, code, i));
   } finally {
