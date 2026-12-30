@@ -9,7 +9,12 @@ body{margin:0;min-height:100vh;font:500 16px/1.5 Nunito,system-ui,sans-serif;col
 body[data-phase=day]{background:linear-gradient(#1f5f8b,#7a3f56) fixed}
 body[data-phase=end]{background:linear-gradient(#3b1430,#12102b) fixed}
 body>p,#bar{max-width:26rem;margin:.5rem auto;padding:0 1rem;font-size:.85rem}
-#app{max-width:26rem;margin:auto;padding:1rem}
+#app,#foot{max-width:26rem;margin:auto;padding:0 1rem}
+#app{padding-top:1rem}
+#foot{padding-bottom:1rem}
+body{overscroll-behavior-y:contain}
+body[data-phase=night] #app .sky,body[data-phase=day] #app .sky{font-size:2.5rem}
+#chat h3{margin:.5rem 0}
 h1{font:700 3rem/1.1 'Grenze Gotisch',serif;text-align:center;margin:.3rem 0;color:var(--acc)}
 .sky{font-size:4.5rem;text-align:center;filter:drop-shadow(0 0 1.5rem #ffca5c80)}
 .box{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.8rem 1rem;margin:.7rem 0;text-align:center}
@@ -52,8 +57,8 @@ button:disabled{cursor:default;opacity:.55}
 @keyframes ring{from{scale:.5;opacity:1}to{scale:2.2;opacity:0}}
 @keyframes flip{to{transform:rotateY(180deg)}}
 @keyframes peek{30%{translate:-3rem}60%{translate:3rem}90%{opacity:1}to{opacity:0;scale:2}}
-#chat{max-width:26rem;margin:auto;padding:0 1rem 1rem}
-#log{max-height:15rem;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.4rem 1rem}
+#chat{max-width:26rem;margin:auto;padding:0 1rem .5rem}
+#log{max-height:11rem;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.4rem 1rem}
 #log p{margin:.3rem 0;overflow-wrap:anywhere}
 #log b{color:var(--acc)}
 #log .wolf b{color:#ff8a95}
@@ -61,10 +66,24 @@ button:disabled{cursor:default;opacity:.55}
 #say button{width:auto}
 </style></head><body><div id="app"></div>
 <div id="chat" hidden><h3>Diskusi</h3><div id="log"></div><div id="say"><input id="msg" maxlength="200" autocomplete="off"><button id="kirim" class="go">Kirim</button></div></div>
+<div id="foot"></div>
 <script>
-const app=document.getElementById('app');
+const app=document.getElementById('app'),foot=document.getElementById('foot');
 let key=localStorage.wwKey||(localStorage.wwKey=Math.random().toString(36).slice(2));
 let session,timer,last='';
+function saved(){
+  try{return JSON.parse(sessionStorage.wwSesi||localStorage.wwSesi||'null')}catch(e){return null}
+}
+function remember(s){
+  sessionStorage.wwSesi=localStorage.wwSesi=JSON.stringify({name:s.name,room:s.room});
+}
+function forget(){
+  sessionStorage.removeItem('wwSesi');localStorage.removeItem('wwSesi');
+}
+function leave(){
+  if(!confirm('Keluar dari room ini?'))return;
+  forget();session=null;home();
+}
 const chat=document.getElementById('chat'),log=document.getElementById('log'),msg_=document.getElementById('msg'),kirim=document.getElementById('kirim');
 function showChat(v){
   const bottom=chat.hidden||log.scrollHeight-log.scrollTop-log.clientHeight<40;
@@ -93,7 +112,7 @@ const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;
 const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
 function home(msg){
   chat.hidden=true;msg_.value='';
-  clearTimeout(timer);app.textContent='';document.body.dataset.phase='night';
+  clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
   add(app,'div','🌕','sky');add(app,'h1','Werewolf');
   add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
   if(msg)add(app,'div',msg,'box');
@@ -142,9 +161,9 @@ async function send(cmd){
     const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...me,cmd})});
     const v=await res.json();
     if(me!==session)return;
-    if(v.error)return home(v.error);
+    if(v.error){forget();session=null;return home(v.error)}
     if(!v.busy){
-      me.room=v.code;
+      me.room=v.code;remember(me);
       const now=JSON.stringify(v);
       if(now!==last){last=now;render(v);showChat(v);animate(v)}
     }
@@ -152,6 +171,7 @@ async function send(cmd){
     timer=setTimeout(send,2000);
     return !v.busy;
   }catch(e){}
+  if(me!==session)return;
   clearTimeout(timer);
   timer=setTimeout(send,2000);
 }
@@ -159,7 +179,8 @@ async function send(cmd){
 const desc={Werewolf:'Mangsa satu orang tiap malam.',Seer:'Intip role satu orang tiap malam.',Guardian:'Lindungi satu orang tiap malam.',Warga:'Temukan werewolf lewat diskusi dan voting.'};
 let sel=null,selPhase='';
 function render(v){
-  app.textContent='';document.body.dataset.phase=v.phase;
+  app.textContent='';foot.textContent='';document.body.dataset.phase=v.phase;
+  chat.querySelector('h3').textContent=v.phase==='day'?'Diskusi: siapa yang di-vote?':'Diskusi';
   if(v.phase!==selPhase||!v.targets.includes(sel))sel=null;
   selPhase=v.phase;
   add(app,'div',{lobby:'🏕️',night:'🌕',day:'☀️',end:'🏆'}[v.phase],'sky');
@@ -172,9 +193,9 @@ function render(v){
     const r=add(app,'div','','box role');add(r,'span',icon[v.role]);
     add(r,'div',v.role+(v.alive?'':' (mati, jangan bocorin)')+'. '+desc[v.role]);
     if(v.note)add(app,'div',v.note,'box');
-    if(v.phase!=='end')add(app,'p',v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
+    if(v.phase!=='end')add(foot,'p',v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
   }
-  const g=add(app,'div','','grid');
+  const g=add(foot,'div','','grid');
   let ok;
   v.players.forEach((p,i)=>{
     const can=v.targets.includes(i);
@@ -184,7 +205,7 @@ function render(v){
     b.onclick=()=>{sel=i;render(v)};
   });
   if(v.targets.length){
-    ok=add(app,'button',sel===null?'Pilih pemain dulu':'Konfirmasi: '+v.players[sel].name,'go');
+    ok=add(foot,'button',sel===null?'Pilih pemain dulu':'Konfirmasi: '+v.players[sel].name,'go');
     ok.disabled=sel===null;
     ok.onclick=()=>{
       ok.disabled=true;
@@ -193,10 +214,19 @@ function render(v){
     };
   }
   if(v.host&&(v.phase==='lobby'||v.phase==='end')){
-    const b=add(app,'button',v.players.length<4?'Butuh minimal 4 orang':v.phase==='end'?'Main lagi':'Mulai game','go');
+    const b=add(foot,'button',v.players.length<4?'Butuh minimal 4 orang':v.phase==='end'?'Main lagi':'Mulai game','go');
     b.disabled=v.players.length<4;b.onclick=()=>send('start');
-  }else if(v.phase==='lobby')add(app,'p','Menunggu host memulai.');
-  if(v.host&&(v.phase==='night'||v.phase==='day'))add(app,'button','Paksa lanjut (ada yang AFK)').onclick=()=>send('skip');
+  }else if(v.phase==='lobby')add(foot,'p','Menunggu host memulai.');
+  if(v.host&&(v.phase==='night'||v.phase==='day'))add(foot,'button','Paksa lanjut (ada yang AFK)').onclick=()=>send('skip');
+  add(foot,'button','Keluar room').onclick=leave;
 }
-home();
+function resume(){
+  const s=saved(),invite=new URLSearchParams(location.search).get('room');
+  if(!s?.name||!s.room||(invite&&invite.toUpperCase()!==s.room))return home();
+  home();app.textContent='';
+  add(app,'div','Menyambung lagi ke room '+s.room+'…','box');
+  add(app,'button','Batal').onclick=()=>{forget();session=null;home()};
+  connect(s.name,s.room);
+}
+resume();
 </script></body></html>
