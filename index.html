@@ -40,7 +40,16 @@ button:disabled{cursor:default;opacity:.55}
 .slash{width:14rem;height:.5rem;background:#ff3b4e;box-shadow:0 0 1rem #ff3b4e;rotate:-45deg;scale:0 1;animation:slash .35s .8s forwards}
 .slash+.slash{rotate:45deg;animation-delay:1.1s}
 .kill .stage{animation:shake .5s .9s}
-.vote .victim{animation:drop 1.2s 1s forwards}
+#fx.vote .stage{width:100%;max-width:24rem;height:auto;display:block;font-size:1rem}
+.vote .stage h3{font:700 2.2rem 'Grenze Gotisch',serif;color:var(--acc);margin:0 0 .5rem}
+.tally{list-style:none;margin:0;padding:0;max-height:65vh;overflow-y:auto;text-align:left}
+.tally li{background:var(--card);border-radius:.8rem;padding:.5rem .8rem;margin:.4rem 0;animation:row .4s both;overflow-wrap:anywhere}
+.tally li>div{display:flex;justify-content:space-between;gap:.5rem}
+.tally i{display:block;height:.5rem;border-radius:1rem;background:#ff3b4e;margin:.2rem 0;animation:bar .8s .4s both}
+.tally small{display:block;line-height:1.4}
+#fx.dusk{background:linear-gradient(#7a3f56,#0b1030)}
+.sun{animation:set 1.5s forwards}
+.moon{animation:rise 1.5s 1s both}
 .shield{font-size:10rem;opacity:.9;animation:shield .8s .3s both}
 .ring{width:8rem;height:8rem;border:.3rem solid #7fd4ff;border-radius:50%;animation:ring 1.2s .6s 3 both}
 .card{width:9rem;height:12rem;transform-style:preserve-3d;animation:flip 1s 1.8s forwards}
@@ -50,7 +59,10 @@ button:disabled{cursor:default;opacity:.55}
 .eye{animation:peek 1.8s forwards;z-index:1}
 @keyframes in{from{opacity:0}}
 @keyframes die{to{rotate:90deg;translate:0 3rem;filter:grayscale(1);opacity:.35}}
-@keyframes drop{to{translate:0 60vh;rotate:200deg;opacity:0}}
+@keyframes row{from{opacity:0;translate:-2rem}}
+@keyframes bar{from{width:0}}
+@keyframes set{to{translate:0 6rem;opacity:0}}
+@keyframes rise{from{translate:0 6rem;opacity:0}}
 @keyframes slash{to{scale:1 1}}
 @keyframes shake{25%{translate:-1rem}50%{translate:1rem}75%{translate:-.5rem}}
 @keyframes shield{from{scale:3;opacity:0}}
@@ -151,8 +163,7 @@ const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;
 
 const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
 function home(msg){
-  chat.hidden=true;msg_.value='';setMood('lobby');
-  clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
+  chat.hidden=true;msg_.value='';setTrack('lobby');clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
   add(app,'div','🌕','sky');add(app,'h1','Werewolf');
   add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
   if(msg)add(app,'div',msg,'box');
@@ -163,13 +174,15 @@ function home(msg){
   add(app,'button','Gabung room').onclick=()=>code.value.trim()?connect(name.value,code.value):home('Isi kode room dulu.');
   cards(app);
   const d=add(app,'details','','box');add(d,'summary','Cara main');
-  add(d,'p','4–12 orang. Malam hari peran khusus beraksi, siangnya semua diskusi lalu voting. Warga menang kalau semua werewolf keluar. Werewolf menang kalau jumlahnya sudah menyamai yang lain.');
+  add(d,'p','3–30 orang. Malam hari peran khusus beraksi, siangnya semua diskusi lalu voting. Warga menang kalau semua werewolf keluar. Werewolf menang kalau jumlahnya sudah menyamai yang lain.');
 }
 
-// ---- musik: lagu di lobby, iringan synth saat game ----
-const lagu=new Audio('/lobby.mp3');lagu.loop=true;lagu.volume=.5;lagu.preload='none';
+// ---- musik: lobby.mp3 di lobby, lagu.m4a selama game, jeda saat efek ----
+// satu pemutar saja, supaya HP tetap mengizinkan ganti lagu tanpa ketukan baru
+const lagu=new Audio('/lobby.mp3');lagu.loop=true;lagu.volume=.5;lagu.preload='auto';
+let track='/lobby.mp3',fxOn=false;
 const muteBtn=document.getElementById('mute');
-let muted=localStorage.wwMute==='1',mood='lobby',ac,loop,step=0;
+let muted=localStorage.wwMute==='1',ac;
 function tone(freq,dur,vol,type='sine',delay=0){
   if(!ac||muted)return;
   const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+delay;
@@ -177,28 +190,59 @@ function tone(freq,dur,vol,type='sine',delay=0){
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.4,dur/4));g.gain.exponentialRampToValueAtTime(.001,t+dur);
   o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
 }
-function beat(){
-  if(mood==='night'){
-    if(step%8===0){tone(55,6,.12,'triangle');tone(82.4,6,.06)}
-    if(step%3===0)tone([220,261.6,329.6,311.1][(step/3)%4],2.5,.06);
-  }else if(mood==='day'){
-    if(step%8===0)tone(130.8,4,.07,'triangle');
-    tone([392,440,523.3,587.3,659.3,523.3,440,587.3][step%8],.7,.05,'triangle');
+// bunyi efek dibuat langsung (tanpa file): nada yang bisa meluncur dan desis
+function hit(f1,f2,delay,dur,vol,type='sine'){
+  if(!ac||muted)return;
+  const t=ac.currentTime+delay,g=ac.createGain();
+  let src;
+  if(type==='noise'){
+    const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    src=ac.createBufferSource();src.buffer=b;
+    const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(f1,t);f.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    src.connect(f).connect(g);
+  }else{
+    src=ac.createOscillator();src.type=type;src.frequency.setValueAtTime(f1,t);src.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    src.connect(g);
   }
-  step++;
+  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  g.connect(ac.destination);src.start(t);src.stop(t+dur);
 }
+const sfx={
+  kill(){ // lolongan, dua cakaran, lalu jatuh
+    hit(300,620,0,.5,.18,'triangle');hit(620,380,.45,.6,.15,'triangle');
+    hit(4000,600,.8,.3,.5,'noise');hit(4000,600,1.1,.3,.5,'noise');
+    hit(140,40,1.4,.9,.5);
+  },
+  save(){ // tameng berdenting menangkis serangan
+    hit(3000,800,.2,.25,.3,'noise');
+    [880,1318,1760].forEach(f=>hit(f,f,.4,1.3,.14,'triangle'));
+    hit(160,70,.4,.4,.4);
+  },
+  guard(){[392,523,659,784].forEach((f,i)=>hit(f,f,.2+i*.15,.9,.14,'triangle'))},
+  seer(){ // mistis, lalu kilau saat kartu terbuka
+    hit(220,440,0,1.8,.12);hit(227,452,0,1.8,.12);
+    hit(600,3000,1.8,.5,.15,'noise');
+    [1047,1319,1568,2093].forEach((f,i)=>hit(f,f,2.1+i*.1,.8,.1));
+  },
+  vote(){[0,.25,.5].forEach(d=>hit(180,60,d,.2,.4));hit(330,110,.9,.8,.15,'sawtooth')},
+  dusk(){[523,392,262].forEach((f,i)=>hit(f,f,i*.6,1.5,.14))}
+};
 function music(){
   muteBtn.textContent=muted?'🔇':'🔊';
-  if(!muted&&mood==='lobby')lagu.play().catch(()=>{});else lagu.pause();
-  if(ac&&!loop)loop=setInterval(beat,600);
+  if(muted||fxOn)lagu.pause();else lagu.play().catch(()=>{}); // kalau diblokir browser, mulai saat ketukan pertama
 }
-function setMood(m){if(m!==mood){mood=m;step=0;music()}}
+function setTrack(phase){
+  const next=phase==='lobby'?'/lobby.mp3':'/lagu.m4a';
+  if(next!==track){track=next;lagu.src=next;music()}
+}
 function unlock(){
   const A=window.AudioContext||window.webkitAudioContext;
   if(!ac&&A)ac=new A();
   ac?.resume();music();
 }
 addEventListener('pointerdown',e=>{if(e.target!==muteBtn)unlock()});
+addEventListener('click',e=>{if(e.target!==muteBtn)unlock()});
 addEventListener('keydown',unlock);
 muteBtn.onclick=()=>{muted=!muted;localStorage.wwMute=muted?'1':'0';unlock()};
 music();
@@ -229,12 +273,13 @@ function result(v){
   queue.push([win?'win':'lose','<div>'+(win?'🏆':'⚰️')+'</div>',(wolves?'Werewolf':'Warga')+' memenangkan permainan.',win?'Kamu menang!':'Kamu kalah',bits]);
 }
 
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const icon={Werewolf:'🐺',Seer:'🔮',Guardian:'🛡️',Warga:'🧑‍🌾'};
 let queue=[],playing=false,lastEvent=0,lastSeen=0,first=true;
 function play(){
   if(playing||!queue.length)return;
-  playing=true;
-  const [type,html,text,title,bits]=queue.shift();
+  playing=true;fxOn=true;music();
+  const [type,html,text,title,bits,ms]=queue.shift();
   const fx=document.createElement('div');fx.id='fx';fx.className=type;
   fx.innerHTML='<div class="stage">'+html+'</div><p></p>';
   const info=fx.querySelector('p');info.textContent=text;
@@ -244,11 +289,12 @@ function play(){
   }
   if(bits)fx.insertAdjacentHTML('beforeend',bits);
   document.body.append(fx);
+  sfx[type]?.();
   navigator.vibrate?.(type==='kill'?[200,100,300]:80);
   let done=false;
-  const close=()=>{if(done)return;done=true;fx.remove();playing=false;play()};
+  const close=()=>{if(done)return;done=true;fx.remove();playing=false;play();if(!playing){fxOn=false;music()}};
   if(title)fx.onclick=close;
-  setTimeout(close,title?7000:3800);
+  setTimeout(close,ms||(title?7000:3800));
 }
 function animate(v){
   const s=v.seen,e=v.event;
@@ -256,11 +302,17 @@ function animate(v){
   if(e&&e.id>lastEvent){lastEvent=e.id;if(!first){
     if(e.type==='kill')queue.push(['kill','<div class="victim">🧍</div><div class="slash"></div><div class="slash"></div>',e.name+' dimangsa werewolf!']);
     if(e.type==='save')queue.push(['save','<div>🧍</div><div class="ring"></div><div class="shield">🛡️</div>','Serangan werewolf ditangkis!']);
-    if(e.type==='vote')queue.push(['vote','<div class="victim">'+icon[e.role]+'</div>',e.name+' dikeluarkan. Dia '+e.role+'.']);
+    if(e.type==='vote'){
+      // nama pemain di-escape karena masuk ke innerHTML
+      const max=Math.max(1,...e.tally.map(x=>x.voters.length));
+      const rows=e.tally.map((x,i)=>'<li style="animation-delay:'+Math.min(i*.25,2)+'s"><div><b>'+esc(x.name)+'</b><b>'+x.voters.length+' suara</b></div><i style="width:'+(x.voters.length/max*100)+'%"></i><small>Dipilih oleh: '+x.voters.map(esc).join(', ')+'</small></li>').join('');
+      queue.push(['vote','<h3>Hasil voting</h3><ul class="tally">'+(rows||'<li>Tidak ada yang vote.</li>')+'</ul>',e.name?e.name+' dikeluarkan. Dia '+e.role+'.':'Seri, tidak ada yang keluar.','','',v.phase==='end'?8000:9000]);
+      if(v.phase!=='end')queue.push(['dusk','<div class="sun">☀️</div><div class="moon">🌕</div>','Matahari terbenam, malam tiba…','','',3000]);
+    }
   }}
   if(!first&&v.phase==='end'&&lastPhase!=='end')result(v);
   lastPhase=v.phase;
-  setMood(v.phase);
+  setTrack(v.phase);
   first=false;play();
 }
 
@@ -301,14 +353,14 @@ function render(v){
   add(app,'div',{lobby:'🏕️',night:'🌕',day:'☀️',end:'🏆'}[v.phase],'sky');
   add(app,'h1',{lobby:v.code,night:'Malam',day:'Siang',end:'Selesai'}[v.phase]);
   if(v.phase==='lobby'){
-    add(app,'div','Bagikan kode ini ke teman. '+v.players.length+' dari 12 pemain sudah masuk.','box');
+    add(app,'div','Bagikan kode ini ke teman. '+v.players.length+' dari 30 pemain sudah masuk.','box');
     const c=add(app,'button','Salin link undangan');c.onclick=()=>{navigator.clipboard?.writeText(location.origin+'/?room='+v.code);c.textContent='Link disalin'};
   }else{
     add(app,'div',v.news,'box');
     const r=add(app,'div','','box role');add(r,'span',icon[v.role]);
     add(r,'div',v.role+(v.alive?'':' (mati, jangan bocorin)')+'. '+desc[v.role]);
     if(v.note)add(app,'div',v.note,'box');
-    if(v.phase!=='end')add(foot,'p',v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
+    if(v.phase!=='end')add(foot,'p',v.hold?'Malam segera tiba…':v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
   }
   const g=add(foot,'div','','grid');
   let ok;
@@ -329,10 +381,10 @@ function render(v){
     };
   }
   if(v.host&&(v.phase==='lobby'||v.phase==='end')){
-    const b=add(foot,'button',v.players.length<4?'Butuh minimal 4 orang':v.phase==='end'?'Main lagi':'Mulai game','go');
-    b.disabled=v.players.length<4;b.onclick=()=>send('start');
+    const b=add(foot,'button',v.players.length<3?'Butuh minimal 3 orang':v.phase==='end'?'Main lagi':'Mulai game','go');
+    b.disabled=v.players.length<3;b.onclick=()=>send('start');
   }else if(v.phase==='lobby')add(foot,'p','Menunggu host memulai.');
-  if(v.host&&(v.phase==='night'||v.phase==='day'))add(foot,'button','Paksa lanjut (ada yang AFK)').onclick=()=>send('skip');
+  if(v.host&&!v.hold&&(v.phase==='night'||v.phase==='day'))add(foot,'button','Paksa lanjut (ada yang AFK)').onclick=()=>send('skip');
   add(foot,'button','Keluar room').onclick=leave;
   if(v.phase==='lobby')cards(foot);
 }
