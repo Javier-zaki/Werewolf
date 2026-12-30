@@ -15,13 +15,13 @@ const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day' || p.role !
 function start(r) {
   const n = r.players.length;
   if (n < MIN) return;
-  // 3-6 pemain: 1 werewolf, 7-11: 2, seterusnya 1 tiap 4 pemain (30 pemain: 7)
-  const wolfCount = n < 7 ? 1 : Math.max(2, Math.floor(n / 4));
-  const roles = [...Array(wolfCount).fill('Werewolf'), 'Seer', 'Guardian'];
+  // Werewolf, Seer, Guardian masing-masing 20% (minimal 1), sisanya Warga (40%)
+  const k = Math.max(1, Math.round(n * 0.2));
+  const roles = ['Werewolf', 'Seer', 'Guardian'].flatMap(role => Array(k).fill(role));
   while (roles.length < n) roles.push('Warga');
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
-  r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null }));
-  r.event = null; r.hold = 0;
+  r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null, baru: false }));
+  r.event = null; r.hold = Date.now() + 7500; // tunggu animasi bagi kartu
   r.chat = [];
   r.phase = 'night'; r.news = 'Malam pertama.';
 }
@@ -39,7 +39,7 @@ const stamp = r => (r.n = (r.n || 0) + 1);
 function resolve(r) {
   if (r.phase === 'night') {
     const kill = top(r, 'Werewolf');
-    if (kill !== null && kill !== top(r, 'Guardian')) {
+    if (kill !== null && !r.players.some(p => p.alive && p.role === 'Guardian' && p.pick === kill)) {
       r.players[kill].alive = false;
       r.news = `${r.players[kill].name} dimangsa semalam.`;
     } else r.news = 'Tidak ada korban semalam.';
@@ -105,13 +105,13 @@ function view(r, code, i) {
   const me = r.players[i];
   return {
     code, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
-    role: r.phase === 'lobby' ? '' : me.role,
+    role: r.phase === 'lobby' || me.baru ? '' : me.role,
     targets: targets(r, i),
     canChat: canChat(r, me),
     chat: (r.chat || []).filter(m => !m.wolf || me.role === 'Werewolf' || r.phase === 'end'),
     players: r.players.map((p, j) => ({
       name: p.name, alive: p.alive,
-      role: r.phase !== 'lobby' && (r.phase === 'end' || i === j || (me.role === 'Werewolf' && p.role === 'Werewolf')) ? p.role : ''
+      role: r.phase !== 'lobby' && !p.baru && (r.phase === 'end' || i === j || (me.role === 'Werewolf' && p.role === 'Werewolf')) ? p.role : ''
     }))
   };
 }
@@ -152,9 +152,9 @@ export default async function handler(req, res) {
     let i = r.players.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
     if (i >= 0 && r.players[i].key !== key) return fail('Nama sudah dipakai.');
     if (i < 0) {
-      if (r.phase !== 'lobby') return fail('Game sudah mulai.');
+      if (active(r)) return fail('Game sudah mulai.');
       if (r.players.length >= MAX) return fail(`Room penuh (${MAX} orang).`);
-      i = r.players.push({ name, key, role: 'Warga', alive: true, pick: null, note: '' }) - 1;
+      i = r.players.push({ name, key, role: 'Warga', alive: true, pick: null, note: '', baru: r.phase === 'end' }) - 1;
       cmd = undefined;
     }
     if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat);
