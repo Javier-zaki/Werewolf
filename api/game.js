@@ -8,17 +8,20 @@ async function redis(...cmd) {
   return d.result;
 }
 
+const MIN = 3, MAX = 30, JEDA = 12000; // jeda siang -> malam (ms)
 const active = r => r.phase === 'night' || r.phase === 'day';
 const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day' || p.role !== 'Warga');
 
 function start(r) {
   const n = r.players.length;
-  if (n < 4) return;
-  const roles = ['Werewolf', 'Seer', 'Guardian', ...(n >= 7 ? ['Werewolf'] : [])];
+  if (n < MIN) return;
+  // 3-6 pemain: 1 werewolf, 7-11: 2, seterusnya 1 tiap 4 pemain (30 pemain: 7)
+  const wolfCount = n < 7 ? 1 : Math.max(2, Math.floor(n / 4));
+  const roles = [...Array(wolfCount).fill('Werewolf'), 'Seer', 'Guardian'];
   while (roles.length < n) roles.push('Warga');
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
   r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null }));
-  r.event = null;
+  r.event = null; r.hold = 0;
   r.chat = [];
   r.phase = 'night'; r.news = 'Malam pertama.';
 }
@@ -45,11 +48,15 @@ function resolve(r) {
     r.phase = 'day';
   } else {
     const out = top(r);
+    // Rekap suara: siapa kena berapa, dan siapa pemilihnya
+    const tally = r.players.map((p, t) => ({ name: p.name, voters: r.players.filter(v => v.alive && v.pick === t).map(v => v.name) }))
+      .filter(x => x.voters.length).sort((a, b) => b.voters.length - a.voters.length);
     if (out !== null) {
       r.players[out].alive = false;
       r.news = `${r.players[out].name} dikeluarkan. Perannya: ${r.players[out].role}.`;
     } else r.news = 'Voting seri, tidak ada yang keluar.';
-    r.event = out === null ? null : { id: stamp(r), type: 'vote', name: r.players[out].name, role: r.players[out].role };
+    r.event = { id: stamp(r), type: 'vote', name: out === null ? '' : r.players[out].name, role: out === null ? '' : r.players[out].role, tally };
+    r.hold = Date.now() + JEDA;
     r.phase = 'night';
   }
   r.players.forEach(p => { p.pick = null; });
@@ -60,6 +67,7 @@ function resolve(r) {
 
 function targets(r, i) {
   const me = r.players[i];
+  if (r.hold > Date.now()) return [];
   if (!mustAct(r, me) || me.pick !== null) return [];
   const night = r.phase === 'night';
   return r.players.map((p, t) => t).filter(t => r.players[t].alive
@@ -69,7 +77,7 @@ function targets(r, i) {
 
 function command(r, i, cmd) {
   if (cmd === 'start' && i === 0 && !active(r)) return start(r);
-  if (cmd === 'skip' && i === 0 && active(r)) return resolve(r);
+  if (cmd === 'skip' && i === 0 && active(r) && !(r.hold > Date.now())) return resolve(r);
   const t = Number(cmd);
   if (!targets(r, i).includes(t)) return;
   const me = r.players[i];
@@ -96,7 +104,7 @@ function say(r, i, text) {
 function view(r, code, i) {
   const me = r.players[i];
   return {
-    code, event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
+    code, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
     role: r.phase === 'lobby' ? '' : me.role,
     targets: targets(r, i),
     canChat: canChat(r, me),
@@ -119,6 +127,15 @@ export default async function handler(req, res) {
   if (creating) code = Array.from({ length: 5 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
   if (!/^[A-Z]{5}$/.test(code)) return fail('Room tidak ditemukan.');
 
+  // Polling biasa cuma baca, tanpa kunci, supaya room 30 orang tidak antre
+  if (!creating && cmd === undefined) {
+    const saved = await redis('GET', `room:${code}`);
+    if (!saved) return fail('Room tidak ditemukan.');
+    const r = JSON.parse(saved);
+    const i = r.players.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+    if (i >= 0) return r.players[i].key === key ? res.status(200).json(view(r, code, i)) : fail('Nama sudah dipakai.');
+  }
+
   // Kunci room supaya dua pilihan yang barengan tidak saling menimpa
   const lock = `lock:${code}`;
   let locked = false;
@@ -136,7 +153,7 @@ export default async function handler(req, res) {
     if (i >= 0 && r.players[i].key !== key) return fail('Nama sudah dipakai.');
     if (i < 0) {
       if (r.phase !== 'lobby') return fail('Game sudah mulai.');
-      if (r.players.length >= 12) return fail('Room penuh (12 orang).');
+      if (r.players.length >= MAX) return fail(`Room penuh (${MAX} orang).`);
       i = r.players.push({ name, key, role: 'Warga', alive: true, pick: null, note: '' }) - 1;
       cmd = undefined;
     }
