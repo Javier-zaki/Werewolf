@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Werewolf Games • Javr </title>
+<title>Werewolf online</title>
 <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--fg:#f1efff;--card:#ffffff14;--line:#ffffff30;--acc:#ffca5c}
@@ -69,6 +69,25 @@ button:disabled{cursor:default;opacity:.55}
 @keyframes roll{to{translate:-152rem}}
 @keyframes dim{to{opacity:.15}}
 @keyframes open{to{transform:rotateY(180deg) scale(1.15)}}
+#fx.pagi,#fx.dusk{justify-content:flex-end;overflow:hidden;padding-bottom:5rem}
+#fx.pagi{background:linear-gradient(#27305f,#d9775a 60%,#ffd27a)}
+#fx.pagi .stage,#fx.dusk .stage{position:absolute;inset:0;width:auto;height:auto;display:block;overflow:hidden;font-size:3rem}
+#fx.pagi p,#fx.dusk p{position:relative;margin:0;background:#0b0d22d9;border:1px solid var(--line);border-radius:1rem;padding:.8rem 1rem;max-width:22rem}
+#fx p span{opacity:0;animation:in .3s forwards}
+.stage .judul{position:absolute;top:14%;width:100%;font:700 3.6rem/1.1 'Grenze Gotisch',serif;color:var(--acc);text-shadow:0 .2rem 1rem #000;animation:pop .7s .4s both}
+.stage i{position:absolute;font-style:normal}
+.orb{left:calc(50% - 2.5rem);top:32%;font-size:5rem;animation:rise 2.5s both}
+.awan{left:-6rem;animation:lewat 7s linear both}
+.terbang{left:-4rem;font-size:2rem;animation:lewat 3s linear infinite}
+.desa{bottom:30%;width:100%;font-size:3.2rem;white-space:nowrap;display:flex;justify-content:center}
+.jalan{bottom:27%;left:-3rem;font-size:2.4rem;animation:lewat 6s linear both}
+.kunang{width:.4rem;height:.4rem;border-radius:50%;background:#ffe98a;box-shadow:0 0 .8rem #ffe98a;animation:kelip 1.2s ease-in-out infinite alternate}
+#fx.buang{background:radial-gradient(#5a1420,#0b0614 75%);overflow:hidden}
+.buang .victim{animation:tendang 1.6s .6s cubic-bezier(.5,-.6,.7,1) forwards}
+.buang .cap{font:700 2.4rem 'Grenze Gotisch',serif;color:var(--acc);animation:pop .6s 2s both}
+@keyframes lewat{to{translate:calc(100vw + 10rem)}}
+@keyframes kelip{from{opacity:.1;translate:0 0}to{opacity:1;translate:1rem -1.5rem}}
+@keyframes tendang{to{translate:60vw -70vh;rotate:1080deg;scale:.2;opacity:0}}
 @keyframes in{from{opacity:0}}
 @keyframes die{to{rotate:90deg;translate:0 3rem;filter:grayscale(1);opacity:.35}}
 @keyframes row{from{opacity:0;translate:-2rem}}
@@ -223,6 +242,11 @@ function hit(f1,f2,delay,dur,vol,type='sine'){
   g.connect(ac.destination);src.start(t);src.stop(t+dur);
 }
 const sfx={
+  pagi(){ // kokok ayam lalu lonceng desa
+    hit(500,900,.2,.25,.12,'sawtooth');hit(900,900,.5,.2,.12,'sawtooth');hit(1100,500,.75,.7,.12,'sawtooth');
+    [1.8,2.5].forEach(d=>hit(660,655,d,1.2,.14,'triangle'));
+  },
+  buang(){hit(200,2500,.5,1,.35,'noise');hit(700,90,.6,1.1,.2,'square');hit(120,40,1.8,.6,.45)},
   deal(){ // bunyi tik melambat mengikuti kartu, lalu kartu terbuka
     for(let i=1;i<=20;i++)hit(900,500,3.5*(1-Math.cbrt(1-i/21)),.06,.2,'square');
     [523,659,784,1047].forEach((f,i)=>hit(f,f,3.9+i*.1,1,.15,'triangle'));
@@ -288,7 +312,7 @@ function result(v){
     const ch=win?['🎉','✨','🎊','⭐'][i%4]:['💀','🥀','🩸'][i%3];
     return '<span class="bit" style="left:'+(i*37%100)+'%;animation-duration:'+(2.5+i%5*.5)+'s;animation-delay:-'+(i%7*.6)+'s">'+ch+'</span>';
   }).join('');
-  queue.push([win?'win':'lose','<div>'+(win?'🏆':'⚰️')+'</div>',(wolves?'Werewolf':'Warga')+' memenangkan permainan.',win?'Kamu menang!':'Kamu kalah',bits]);
+  queue.push([win?'win':'lose','<div>'+(win?'🏆':'⚰️')+'</div>',(wolves?'Werewolf':'Warga')+' memenangkan permainan setelah '+v.day+' hari.',win?'Kamu menang!':'Kamu kalah',bits]);
 }
 
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -307,6 +331,10 @@ function play(){
   }
   if(bits)fx.insertAdjacentHTML('beforeend',bits);
   document.body.append(fx);
+  if(type==='pagi'||type==='dusk'){ // cerita muncul kata demi kata
+    info.textContent='';
+    text.split(' ').forEach((w,i)=>{const sp=document.createElement('span');sp.textContent=w+' ';sp.style.animationDelay=(1+i*.11)+'s';info.append(sp)});
+  }
   sfx[type]?.();
   navigator.vibrate?.(type==='kill'?[200,100,300]:80);
   let done=false;
@@ -314,18 +342,33 @@ function play(){
   if(title)fx.onclick=close;
   setTimeout(close,ms||(title?7000:3800));
 }
+const kunang=Array.from({length:14},(_,i)=>'<i class="kunang" style="left:'+(i*29%95)+'%;top:'+(30+i*17%40)+'%;animation-delay:'+(i%5*.3)+'s"></i>').join('');
+const rumah='<i class="desa">🌲🏠⛪🏡🌳</i>';
+function pagi(day,e){
+  const buka=['Ayam berkokok, tapi desa terasa terlalu sunyi.','Kabut turun. Tidak ada yang bisa tidur nyenyak.','Warga keluar rumah sambil saling curiga.','Jejak cakar makin banyak di sekitar balai desa.'][(day-1)%4];
+  const isi=e?.type==='kill'?e.name+' ditemukan tak bernyawa di depan rumahnya.':e?.type==='save'?'Ada bekas cakaran di pintu, tapi Guardian berhasil menahannya.':'Ajaib, semua orang masih bernapas pagi ini.';
+  queue.push(['pagi','<div class="judul">Hari ke-'+day+'</div><i class="orb">☀️</i><i class="awan" style="top:8%">☁️</i><i class="awan" style="top:27%;animation-delay:-3s">☁️</i><i class="terbang" style="top:24%">🐦</i>'+rumah+'<i class="jalan">🚶</i>',buka+' '+isi,'','',5500]);
+}
+function malam(day){
+  const isi=day===1?'Desa yang damai kini diintai. Di antara kalian ada yang bukan manusia.':['Lolongan terdengar lagi dari hutan. Kunci pintumu.','Lilin dipadamkan satu per satu. Siapa yang akan hilang?','Bulan memerah. Sang serigala belum kenyang.'][day%3];
+  queue.push(['dusk','<div class="judul">Malam ke-'+day+'</div><i class="orb">🌕</i>'+kunang+'<i class="terbang" style="top:26%">🦇</i><i class="terbang" style="top:45%;animation-delay:-1.4s">🦇</i>'+rumah+'<i class="jalan">🐺</i>',isi,'','',4500]);
+}
 function animate(v){
   const s=v.seen,e=v.event;
+  if(!first&&v.phase==='day'&&lastPhase==='night')pagi(v.day,e);
   if(s&&s.id>lastSeen){lastSeen=s.id;if(!first)queue.push(['seer','<div class="card"><div>❔</div><div>'+icon[s.role]+'<small>'+s.role+'</small></div></div><div class="eye">👁️</div>','Kamu mengintip '+s.name+'…'])}
   if(e&&e.id>lastEvent){lastEvent=e.id;if(!first){
     if(e.type==='kill')queue.push(['kill','<div class="victim">🧍</div><div class="slash"></div><div class="slash"></div>',e.name+' dimangsa werewolf!']);
     if(e.type==='save')queue.push(['save','<div>🧍</div><div class="ring"></div><div class="shield">🛡️</div>','Serangan werewolf ditangkis!']);
     if(e.type==='vote'){
       // nama pemain di-escape karena masuk ke innerHTML
-      const max=Math.max(1,...e.tally.map(x=>x.voters.length));
+      const netral=e.netral||[];
+      const max=Math.max(1,netral.length,...e.tally.map(x=>x.voters.length));
       const rows=e.tally.map((x,i)=>'<li style="animation-delay:'+Math.min(i*.25,2)+'s"><div><b>'+esc(x.name)+'</b><b>'+x.voters.length+' suara</b></div><i style="width:'+(x.voters.length/max*100)+'%"></i><small>Dipilih oleh: '+x.voters.map(esc).join(', ')+'</small></li>').join('');
-      queue.push(['vote','<h3>Hasil voting</h3><ul class="tally">'+(rows||'<li>Tidak ada yang vote.</li>')+'</ul>',e.name?e.name+' dikeluarkan. Dia '+e.role+'.':'Seri, tidak ada yang keluar.','','',v.phase==='end'?8000:9000]);
-      if(v.phase!=='end')queue.push(['dusk','<div class="sun">☀️</div><div class="moon">🌕</div>','Matahari terbenam, malam tiba…','','',3000]);
+      const abstain=netral.length?'<li><div><b>🤷 Netral</b><b>'+netral.length+' suara</b></div><i style="width:'+(netral.length/max*100)+'%;background:#9a96b8"></i><small>'+netral.map(esc).join(', ')+'</small></li>':'';
+      queue.push(['vote','<h3>Hasil voting</h3><ul class="tally">'+(rows+abstain||'<li>Tidak ada yang vote.</li>')+'</ul>',e.name?e.name+' paling dicurigai…':e.skipped?'Warga memilih netral. Tidak ada yang keluar.':'Seri, tidak ada yang keluar.','','',v.phase==='end'?8000:9000]);
+      if(e.name)queue.push(['buang','<div class="victim">🧍</div><div class="cap">'+icon[e.role]+' '+e.role+'!</div>',e.name+' diusir dari desa!','','',3800]);
+      if(v.phase!=='end')malam(v.day);
     }
   }}
   // ronde baru: kartu bergeser, berhenti di tengah, lalu terbuka
@@ -333,6 +376,7 @@ function animate(v){
     const back='<div class="rc"><div>🐺</div></div>';
     const mine='<div class="rc me"><div>🐺</div><div>'+icon[v.role]+'<small>'+v.role+'</small></div></div>';
     queue.push(['deal','<div class="strip">'+back.repeat(20)+mine+back.repeat(3)+'</div>','Kamu adalah '+v.role+'. '+desc[v.role],'','',7500]);
+    malam(1);
   }
   if(!first&&v.phase==='end'&&lastPhase!=='end'&&v.role)result(v);
   lastPhase=v.phase;
@@ -375,7 +419,7 @@ function render(v){
   if(v.phase!==selPhase||!v.targets.includes(sel))sel=null;
   selPhase=v.phase;
   add(app,'div',{lobby:'🏕️',night:'🌕',day:'☀️',end:'🏆'}[v.phase],'sky');
-  add(app,'h1',{lobby:v.code,night:'Malam',day:'Siang',end:'Selesai'}[v.phase]);
+  add(app,'h1',{lobby:v.code,night:'Malam ke-'+v.day,day:'Hari ke-'+v.day,end:'Selesai'}[v.phase]);
   if(v.phase==='lobby'){
     add(app,'div','Bagikan kode ini ke teman. '+v.players.length+' dari 30 pemain sudah masuk.','box');
     const c=add(app,'button','Salin link undangan');c.onclick=()=>{navigator.clipboard?.writeText(location.origin+'/?room='+v.code);c.textContent='Link disalin'};
@@ -386,7 +430,7 @@ function render(v){
     const r=add(app,'div','','box role');add(r,'span',icon[v.role]);
     add(r,'div',v.role+(v.alive?'':' (mati, jangan bocorin)')+'. '+desc[v.role]);
     if(v.note)add(app,'div',v.note,'box');
-    if(v.phase!=='end')add(foot,'p',v.hold?(v.news==='Malam pertama.'?'Kartu sedang dibagikan…':'Malam segera tiba…'):v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
+    if(v.phase!=='end')add(foot,'p',v.hold?(v.news==='Malam pertama.'?'Kartu sedang dibagikan…':v.phase==='day'?'Pagi tiba…':'Malam segera tiba…'):v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
   }
   const g=add(foot,'div','','grid');
   let ok;
@@ -406,6 +450,7 @@ function render(v){
       send(sel);
     };
   }
+  if(v.phase==='day'&&v.targets.length)add(foot,'button','🤷 Netral (belum yakin)').onclick=e=>{e.target.disabled=true;send('netral')};
   if(v.host&&(v.phase==='lobby'||v.phase==='end')){
     const b=add(foot,'button',v.players.length<3?'Butuh minimal 3 orang':v.phase==='end'?'Main lagi':'Mulai game','go');
     b.disabled=v.players.length<3;b.onclick=()=>send('start');
