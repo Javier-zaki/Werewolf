@@ -8,7 +8,7 @@ async function redis(...cmd) {
   return d.result;
 }
 
-const MIN = 3, MAX = 30, JEDA = 12000; // jeda siang -> malam (ms)
+const MIN = 3, MAX = 30, JEDA = 17000; // jeda siang -> malam (ms)
 const active = r => r.phase === 'night' || r.phase === 'day';
 const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day' || p.role !== 'Warga');
 
@@ -21,7 +21,8 @@ function start(r) {
   while (roles.length < n) roles.push('Warga');
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
   r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null, baru: false }));
-  r.event = null; r.hold = Date.now() + 7500; // tunggu animasi bagi kartu
+  r.event = null; r.hold = Date.now() + 12000; // tunggu animasi bagi kartu dan cerita
+  r.day = 1;
   r.chat = [];
   r.phase = 'night'; r.news = 'Malam pertama.';
 }
@@ -29,7 +30,7 @@ function start(r) {
 // Suara terbanyak; null kalau seri atau kosong
 function top(r, role) {
   const count = r.players.map(() => 0);
-  for (const p of r.players) if (p.alive && p.pick !== null && (!role || p.role === role)) count[p.pick]++;
+  for (const p of r.players) if (p.alive && p.pick !== null && p.pick >= 0 && (!role || p.role === role)) count[p.pick]++;
   const max = Math.max(...count);
   return max > 0 && count.indexOf(max) === count.lastIndexOf(max) ? count.indexOf(max) : null;
 }
@@ -46,16 +47,23 @@ function resolve(r) {
     const type = kill === null ? null : r.players[kill].alive ? 'save' : 'kill';
     r.event = type && { id: stamp(r), type, name: type === 'kill' ? r.players[kill].name : '' };
     r.phase = 'day';
+    r.hold = Date.now() + 9000; // cerita pagi
   } else {
-    const out = top(r);
+    const netral = r.players.filter(p => p.alive && p.pick === -1).map(p => p.name);
+    let out = top(r);
+    const most = Math.max(0, ...r.players.map((p, t) => r.players.filter(v => v.alive && v.pick === t).length));
+    // netral sama banyak atau lebih banyak dari suara tertinggi: tidak ada yang keluar
+    const skipped = netral.length > 0 && netral.length >= most;
+    if (skipped) out = null;
     // Rekap suara: siapa kena berapa, dan siapa pemilihnya
     const tally = r.players.map((p, t) => ({ name: p.name, voters: r.players.filter(v => v.alive && v.pick === t).map(v => v.name) }))
       .filter(x => x.voters.length).sort((a, b) => b.voters.length - a.voters.length);
     if (out !== null) {
       r.players[out].alive = false;
       r.news = `${r.players[out].name} dikeluarkan. Perannya: ${r.players[out].role}.`;
-    } else r.news = 'Voting seri, tidak ada yang keluar.';
-    r.event = { id: stamp(r), type: 'vote', name: out === null ? '' : r.players[out].name, role: out === null ? '' : r.players[out].role, tally };
+    } else r.news = skipped ? 'Warga memilih netral, tidak ada yang keluar.' : 'Voting seri, tidak ada yang keluar.';
+    r.event = { id: stamp(r), type: 'vote', name: out === null ? '' : r.players[out].name, role: out === null ? '' : r.players[out].role, tally, netral, skipped };
+    r.day = (r.day || 1) + 1;
     r.hold = Date.now() + JEDA;
     r.phase = 'night';
   }
@@ -78,6 +86,11 @@ function targets(r, i) {
 function command(r, i, cmd) {
   if (cmd === 'start' && i === 0 && !active(r)) return start(r);
   if (cmd === 'skip' && i === 0 && active(r) && !(r.hold > Date.now())) return resolve(r);
+  if (cmd === 'netral' && r.phase === 'day' && targets(r, i).length) {
+    r.players[i].pick = -1;
+    if (r.players.every(p => !mustAct(r, p) || p.pick !== null)) resolve(r);
+    return;
+  }
   const t = Number(cmd);
   if (!targets(r, i).includes(t)) return;
   const me = r.players[i];
@@ -104,7 +117,7 @@ function say(r, i, text) {
 function view(r, code, i) {
   const me = r.players[i];
   return {
-    code, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
+    code, day: r.day || 1, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
     role: r.phase === 'lobby' || me.baru ? '' : me.role,
     targets: targets(r, i),
     canChat: canChat(r, me),
