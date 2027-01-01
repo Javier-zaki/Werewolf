@@ -144,11 +144,22 @@ h3{margin:1rem 0 .2rem}
 @keyframes fall{to{translate:0 110vh;rotate:540deg}}
 @media (prefers-reduced-motion:reduce){#stars,.bit,.win .stage{animation:none}.bit{display:none}}
 #ver{position:fixed;top:calc(.4rem + env(safe-area-inset-top));left:.6rem;z-index:10;font-size:.7rem;opacity:.7;pointer-events:none}
+.ny{border-color:var(--acc);font-weight:800}
+.bgs{display:flex;gap:.3rem}.bgs button{padding:.5rem .2rem;font-size:.85rem}
+body[data-bg=pesta][data-phase=night]{background:linear-gradient(#090720,#3a1650 70%,#6b2a4a) fixed}
+body[data-bg=aurora][data-phase=night]{background:linear-gradient(160deg,#04121f,#0f5a55 45%,#3b2a72 75%,#0a0a24) fixed}
+.fw{position:absolute;width:6px;height:6px;border-radius:50%;opacity:0;animation:fw 3.8s ease-out infinite;box-shadow:0 -40px,28px -28px,40px 0,28px 28px,0 40px,-28px 28px,-40px 0,-28px -28px}
+body:not([data-bg=pesta]) .fw,body[data-phase=day] .fw{display:none}
+@keyframes fw{0%{scale:.1;opacity:0}10%{opacity:.9}60%{scale:1.3;opacity:.5}100%{scale:1.5;opacity:0;translate:0 20px}}
+#player{max-width:24rem;margin:3.6rem auto 0;padding:.6rem .8rem;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:1rem;font-size:.85rem}
+#judul{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#player button{width:3.5rem;margin:.3rem .2rem;padding:.35rem}
 </style></head><body>
 <div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div>
 <button id="mute" aria-label="Musik"></button>
-<div id="ver">v1.1.5</div>
+<div id="ver">v2.0.0 · 2027</div>
 <a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a>
+<div id="player"><div id="judul"></div><div><button id="prev" aria-label="Sebelumnya">⏮</button><button id="jeda" aria-label="Putar atau jeda">⏸</button><button id="next" aria-label="Berikutnya">⏭</button></div></div>
 <div id="app"></div>
 <div id="chat" hidden><h3>Diskusi</h3><div id="log"></div><div id="say"><input id="msg" maxlength="200" autocomplete="off"><button id="kirim" class="go">Kirim</button></div></div>
 <div id="foot"></div>
@@ -197,7 +208,7 @@ const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;
 const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
 function home(msg){
   chat.hidden=true;msg_.value='';setTrack('lobby');clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
-  add(app,'div','🌕','sky');add(app,'h1','Werewolf');
+  add(app,'div','🎆','sky');add(app,'h1','Werewolf 2027');add(app,'div','🎉 Selamat Tahun Baru 2027! Edisi spesial pesta tengah malam.','box ny');
   add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
   if(msg)add(app,'div',msg,'box');
   const name=add(app,'input','');name.placeholder='Nama kamu';name.maxLength=16;
@@ -205,15 +216,58 @@ function home(msg){
   const code=add(app,'input','');code.placeholder='Kode room';code.maxLength=5;
   code.value=new URLSearchParams(location.search).get('room')||'';
   add(app,'button','Gabung room').onclick=()=>code.value.trim()?connect(name.value,code.value):home('Isi kode room dulu.');
+  account(name);
+  picker();
   cards(app);
   const d=add(app,'details','','box');add(d,'summary','Cara main');
   add(d,'p','3–30 orang. Malam hari peran khusus beraksi, siangnya semua diskusi lalu voting. Warga menang kalau semua werewolf keluar. Werewolf menang kalau jumlahnya sudah menyamai yang lain.');
 }
 
+// ---- akun (opsional, tamu tetap bisa main) ----
+async function auth(body){
+  try{return await (await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json()}
+  catch(e){return {error:'Gagal terhubung.'}}
+}
+async function account(name){
+  const box=add(app,'details','','box');const title=add(box,'summary','👤 Akun (opsional)');
+  const token=localStorage.wwToken;
+  if(token){
+    const me=await auth({action:'me',token});
+    if(me.error){localStorage.removeItem('wwToken');title.textContent='👤 '+me.error;return}
+    name.value=me.username;name.readOnly=true;box.open=true;
+    title.textContent='👤 '+me.username;
+    add(box,'p','Main: '+me.games+' · Menang: '+me.wins);
+    add(box,'button','Logout').onclick=async()=>{await auth({action:'logout',token});localStorage.removeItem('wwToken');home()};
+    return;
+  }
+  const u=add(box,'input','');u.placeholder='Username';u.maxLength=16;u.autocomplete='username';
+  const p=add(box,'input','');p.placeholder='Password (min. 8)';p.type='password';p.maxLength=72;
+  const note=add(box,'p','Akun menyimpan jumlah main dan menang.');
+  for(const [action,label] of [['login','Login'],['register','Daftar akun baru']])add(box,'button',label).onclick=async()=>{
+    const r=await auth({action,username:u.value,password:p.value});
+    if(r.error){note.textContent=r.error;return}
+    localStorage.wwToken=r.token;home();
+  };
+}
+// ---- pilihan latar ----
+function setBg(x){document.body.dataset.bg=localStorage.wwBg=x}
+function picker(){
+  const box=add(app,'div','','box');add(box,'div','Latar belakang');
+  const row=add(box,'div','','bgs');
+  for(const [id,label] of [['pesta','🎆 Pesta 2027'],['aurora','🌌 Aurora'],['desa','🌲 Desa']])add(row,'button',label).onclick=()=>setBg(id);
+}
+setBg(localStorage.wwBg||'pesta');
+{const sc=document.getElementById('scene');
+ for(let i=0;i<7;i++){const f=document.createElement('i');f.className='fw';f.style.cssText='left:'+(8+i*37%84)+'%;top:'+(6+i*23%45)+'%;color:hsl('+(i*53)+' 100% 70%);animation-delay:'+(i*.55)+'s';sc.append(f)}}
+
 // ---- musik: lobby.mp3 di lobby, lagu.m4a selama game, jeda saat efek ----
 // satu pemutar saja, supaya HP tetap mengizinkan ganti lagu tanpa ketukan baru
-const lagu=new Audio('/lobby.mp3');lagu.loop=true;lagu.volume=.5;lagu.preload='auto';
-let track='/lobby.mp3',fxOn=false;
+// Urutan putar. Lagu pertama wajib jadi pembuka lobby dan setiap game baru.
+// Mau nambah lagu: taruh filenya di folder utama, lalu tambahkan satu baris di sini.
+const LAGU=[['/first.m4a','Merry Christmas, Please Don’t Call · Bleachers'],['/iris.m4a','Iris · Goo Goo Dolls'],['/stuck.m4a','Stuck · LANY'],['/thecure.m4a','the cure · Olivia Rodrigo'],['/aboutyou.m4a','About You · The 1975']];
+const lagu=new Audio(LAGU[0][0]);lagu.volume=.5;lagu.preload='auto';
+let idx=0,inGame=false,paused=false,fxOn=false;
+const $=id=>document.getElementById(id);
 const muteBtn=document.getElementById('mute');
 let muted=localStorage.wwMute==='1',ac;
 function tone(freq,dur,vol,type='sine',delay=0){
@@ -272,12 +326,21 @@ const sfx={
 };
 function music(){
   muteBtn.textContent=muted?'🔇':'🔊';
-  if(muted||fxOn)lagu.pause();else lagu.play().catch(()=>{}); // kalau diblokir browser, mulai saat ketukan pertama
+  $('judul').textContent='🎵 '+LAGU[idx][1];$('jeda').textContent=paused?'▶':'⏸';
+  if(muted||fxOn||paused)lagu.pause();else lagu.play().catch(()=>{}); // kalau diblokir browser, mulai saat ketukan pertama
+}
+function putar(i){
+  idx=(i+LAGU.length)%LAGU.length;lagu.src=LAGU[idx][0];music();
 }
 function setTrack(phase){
-  const next=phase==='lobby'?'/lobby.mp3':'/lagu.m4a';
-  if(next!==track){track=next;lagu.src=next;music()}
+  const now=phase!=='lobby';
+  if(now&&!inGame)putar(0); // game dimulai: ulang dari lagu pembuka
+  inGame=now;
 }
+lagu.onended=()=>putar(idx+1);
+$('prev').onclick=()=>{paused=false;putar(idx-1)};
+$('next').onclick=()=>{paused=false;putar(idx+1)};
+$('jeda').onclick=()=>{paused=!paused;music()};
 function unlock(){
   const A=window.AudioContext||window.webkitAudioContext;
   if(!ac&&A)ac=new A();
@@ -290,8 +353,8 @@ muteBtn.onclick=()=>{muted=!muted;localStorage.wwMute=muted?'1':'0';unlock()};
 music();
 
 // ---- kartu ----
-const aktif=[['🐺','Werewolf','Memangsa tiap malam'],['🔮','Seer','Mengintip peran'],['🛡️','Guardian','Melindungi pemain'],['🧑‍🌾','Warga','Diskusi dan voting']];
-const nanti=[['🧙','Penyihir'],['🏹','Pemburu'],['💘','Cupid'],['👑','Kepala Desa']];
+const aktif=[['🐺','Werewolf','Memangsa tiap malam'],['🔮','Seer','Mengintip peran'],['🛡️','Guardian','Melindungi pemain'],['🧑‍🌾','Warga','Diskusi dan voting'],['🧙','Penyihir','Satu racun per game (5+ pemain: Pemburu, 6+: Penyihir)'],['🏹','Pemburu','Kalau mati, bidikannya ikut mati'],['💘','Cupid','Menjodohkan dua pemain (7+)'],['👑','Kepala Desa','Suaranya dihitung dua (8+)']];
+
 function cards(parent){
   const list=(title,data,cls)=>{
     add(parent,'h3',title);
@@ -301,7 +364,6 @@ function cards(parent){
     }
   };
   list('Kartu yang dimainkan',aktif,'');
-  list('Kartu dalam pembuatan',nanti,'soon');
 }
 
 // ---- layar menang / kalah ----
@@ -316,7 +378,7 @@ function result(v){
 }
 
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const icon={Werewolf:'🐺',Seer:'🔮',Guardian:'🛡️',Warga:'🧑‍🌾'};
+const icon={Werewolf:'🐺',Seer:'🔮',Guardian:'🛡️',Warga:'🧑‍🌾',Penyihir:'🧙',Pemburu:'🏹',Cupid:'💘','Kepala Desa':'👑'};
 let queue=[],playing=false,lastEvent=0,lastSeen=0,first=true;
 function play(){
   if(playing||!queue.length)return;
@@ -393,7 +455,7 @@ async function send(cmd){
   clearTimeout(timer);
   const me=session;
   try{
-    const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...me,cmd})});
+    const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...me,token:localStorage.wwToken||'',cmd})});
     const v=await res.json();
     if(me!==session)return;
     if(v.error){forget();session=null;return home(v.error)}
@@ -411,7 +473,7 @@ async function send(cmd){
   timer=setTimeout(send,2000);
 }
 
-const desc={Werewolf:'Mangsa satu orang tiap malam.',Seer:'Intip role satu orang tiap malam.',Guardian:'Lindungi satu orang tiap malam.',Warga:'Temukan werewolf lewat diskusi dan voting.'};
+const desc={Werewolf:'Mangsa satu orang tiap malam.',Seer:'Intip role satu orang tiap malam.',Guardian:'Lindungi satu orang tiap malam.',Warga:'Temukan werewolf lewat diskusi dan voting.',Penyihir:'Punya satu racun. Pakai di malam yang tepat.',Pemburu:'Bidik satu orang tiap malam. Kalau kamu mati, dia ikut.',Cupid:'Malam pertama, jodohkan dua orang. Kalau satu mati, pasangannya ikut.','Kepala Desa':'Suara votingmu dihitung dua.'};
 let sel=null,selPhase='';
 function render(v){
   app.textContent='';foot.textContent='';document.body.dataset.phase=v.phase;
@@ -430,7 +492,8 @@ function render(v){
     const r=add(app,'div','','box role');add(r,'span',icon[v.role]);
     add(r,'div',v.role+(v.alive?'':' (mati, jangan bocorin)')+'. '+desc[v.role]);
     if(v.note)add(app,'div',v.note,'box');
-    if(v.phase!=='end')add(foot,'p',v.hold?(v.news==='Malam pertama.'?'Kartu sedang dibagikan…':v.phase==='day'?'Pagi tiba…':'Malam segera tiba…'):v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':'Ketuk satu pemain.'):'Menunggu pemain lain…');
+    if(v.love)add(app,'div','💘 Kamu berjodoh dengan '+v.love+'. Kalau dia mati, kamu ikut.','box');
+    if(v.phase!=='end')add(foot,'p',v.hold?(v.news==='Malam pertama.'?'Kartu sedang dibagikan…':v.phase==='day'?'Pagi tiba…':'Malam segera tiba…'):v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':{Werewolf:'Pilih korban.',Seer:'Intip siapa?',Guardian:'Lindungi siapa?',Penyihir:'Racuni siapa? Boleh dilewati.',Pemburu:'Bidik siapa?',Cupid:'Jodohkan: pilih satu per satu.'}[v.role]):'Menunggu pemain lain…');
   }
   const g=add(foot,'div','','grid');
   let ok;
@@ -451,6 +514,7 @@ function render(v){
     };
   }
   if(v.phase==='day'&&v.targets.length)add(foot,'button','🤷 Netral (belum yakin)').onclick=e=>{e.target.disabled=true;send('netral')};
+  if(v.phase==='night'&&v.role==='Penyihir'&&v.targets.length)add(foot,'button','Simpan racun (lewati)').onclick=e=>{e.target.disabled=true;send('netral')};
   if(v.host&&(v.phase==='lobby'||v.phase==='end')){
     const b=add(foot,'button',v.players.length<3?'Butuh minimal 3 orang':v.phase==='end'?'Main lagi':'Mulai game','go');
     b.disabled=v.players.length<3;b.onclick=()=>send('start');
