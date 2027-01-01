@@ -279,7 +279,7 @@ setBg(localStorage.wwBg||'pesta');
 // satu pemutar saja, supaya HP tetap mengizinkan ganti lagu tanpa ketukan baru
 // Urutan putar. Lagu pertama wajib jadi pembuka lobby dan setiap game baru.
 // Mau nambah lagu: taruh filenya di folder utama, lalu tambahkan satu baris di sini.
-const LAGU=[['/first.m4a','Merry Christmas, Please Don’t Call · Bleachers'],['/iris.m4a','Iris · Goo Goo Dolls'],['/stuck.m4a','Stuck · LANY'],['/thecure.m4a','the cure · Olivia Rodrigo'],['/aboutyou.m4a','About You · The 1975'],['/Glenn Fredly - Januari.m4a','Glenn Fredly · Januari'],['/Alex Crichton - What If I Call.m4a','What If I Call · Alex Crichton'],['/Hivi! - Pelangi (Live).m4a','Pelangi (Live) · HIVI!']];
+const LAGU=[['/first.m4a','Merry Christmas, Please Don’t Call · Bleachers'],['/iris.m4a','Iris · Goo Goo Dolls'],['/stuck.m4a','Stuck · LANY'],['/thecure.m4a','the cure · Olivia Rodrigo'],['/aboutyou.m4a','About You · The 1975'],['/Glenn Fredly - Januari.m4a','Glenn Fredly · Januari'],['/Alex_Crichton_-_What_If_I_Call.m4a','What If I Call · Alex Crichton'],['/Hivi__-_Pelangi__Live_.m4a','Pelangi (Live) · HIVI!']];
 const lagu=new Audio(LAGU[0][0]);lagu.volume=.5;lagu.preload='auto';
 let idx=0,inGame=false,paused=false,fxOn=false;
 const $=id=>document.getElementById(id);
@@ -512,6 +512,21 @@ function render(v){
     if(v.love)add(app,'div','💘 Kamu berjodoh dengan '+v.love+'. Kalau dia mati, kamu ikut.','box');
     if(v.phase!=='end')add(foot,'p',v.hold?(v.news==='Malam pertama.'?'Kartu sedang dibagikan…':v.phase==='day'?'Pagi tiba…':'Malam segera tiba…'):v.targets.length?(v.phase==='day'?'Siapa yang mau dikeluarkan?':{Werewolf:'Pilih korban.',Seer:'Intip siapa?',Guardian:'Lindungi siapa?',Penyihir:'Racuni siapa? Boleh dilewati.',Pemburu:'Bidik siapa?',Cupid:'Jodohkan: pilih satu per satu.'}[v.role]):'Menunggu pemain lain…');
   }
+  if(v.atur){
+    const n=v.players.length,total=Object.values(v.atur).reduce((a,b)=>a+b,0);
+    const box=add(app,'div','','box');
+    add(box,'b','Atur role · Warga: '+(n-total));
+    if(total===n)add(box,'small',' (kurangi role lain kalau mau nambah)');
+    for(const [role,x] of Object.entries(v.atur)){
+      const row=add(box,'div');row.style.cssText='display:flex;align-items:center;gap:8px;margin-top:6px';
+      add(row,'span',icon[role]+' '+role+': '+x).style.flex='1';
+      const max=role==='Werewolf'?Math.floor((n-1)/2):role==='Cupid'||role==='Kepala Desa'?1:n;
+      for(const [teks,ubah,mati] of [['−',-1,x<=(role==='Werewolf'?1:0)],['+',1,x>=max||total>=n]]){
+        const t=add(row,'button',teks);t.disabled=mati;t.style.cssText='width:44px;margin:0';
+        t.onclick=()=>{t.disabled=true;send({atur:{role,ubah}})};
+      }
+    }
+  }
   const g=add(foot,'div','','grid');
   let ok;
   v.players.forEach((p,i)=>{
@@ -520,6 +535,11 @@ function render(v){
     add(b,'b',!p.alive?'🪦':p.role?icon[p.role]:'👤');add(b,'span',p.name);add(b,'small',p.role);
     b.disabled=!can;
     b.onclick=()=>{sel=i;render(v)};
+    // host bisa kick pemain lain di lobby / setelah game selesai
+    if(v.host&&i>0&&(v.phase==='lobby'||v.phase==='end')){
+      add(b,'small','❌ Kick');b.disabled=false;
+      b.onclick=()=>{if(confirm('Kick '+p.name+'?'))send({kick:p.name})};
+    }
   });
   if(v.targets.length){
     ok=add(foot,'button',sel===null?'Pilih pemain dulu':'Konfirmasi: '+v.players[sel].name,'go');
