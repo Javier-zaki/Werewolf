@@ -154,12 +154,27 @@ body:not([data-bg=pesta]) .fw,body[data-phase=day] .fw{display:none}
 #player{max-width:24rem;margin:3.6rem auto 0;padding:.6rem .8rem;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:1rem;font-size:.85rem}
 #judul{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #player button{width:3.5rem;margin:.3rem .2rem;padding:.35rem}
+#player{background:linear-gradient(135deg,#ffffff2e,#ffffff0d);border:1px solid #ffffff45;border-radius:1.5rem;backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:0 .8rem 2rem #0006,inset 0 1px 0 #ffffff55;margin-inline:auto;width:calc(100% - 2rem);padding:.8rem 1rem}
+.atas{display:flex;align-items:center;gap:.7rem;text-align:left}
+.atas #judul{flex:1;min-width:0;font-weight:800}
+#disc{flex:none;width:2.8rem;height:2.8rem;border-radius:50%;display:grid;place-items:center;font-style:normal;background:repeating-radial-gradient(#15122b 0 2px,#2c2650 3px 4px);border:2px solid var(--acc);animation:spin 4s linear infinite paused}
+#disc.putar{animation-play-state:running}
+#bar2{height:.3rem;border-radius:1rem;background:#ffffff30;margin:.6rem 0 .2rem;overflow:hidden}
+#isi{display:block;height:100%;width:0;background:var(--acc)}
+#player button{border-radius:2rem;background:#ffffff1f}
+#kartu{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:1.5rem;overflow-y:auto;background:radial-gradient(#3a1650ee,#090720fa)}
+#kartu .isi{width:min(22rem,100%);text-align:center;padding:1.8rem 1.4rem;border-radius:1.8rem;background:linear-gradient(135deg,#ffffff30,#ffffff10);border:1px solid #ffffff55;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 1rem 3rem #0008;animation:muncul .7s both}
+#kartu .besar{font-size:5rem;animation:goyang 1.6s ease-in-out infinite}
+#kartu h2{font:700 2.4rem/1.1 'Grenze Gotisch',serif;color:var(--acc);margin:.5rem 0}
+@keyframes spin{to{rotate:360deg}}
+@keyframes muncul{from{opacity:0;scale:.7;translate:0 2rem}}
+@keyframes goyang{50%{rotate:8deg;scale:1.08}}
 </style></head><body>
 <div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div>
 <button id="mute" aria-label="Musik"></button>
 <div id="ver">v2.0.0 · 2027</div>
 <a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a>
-<div id="player"><div id="judul"></div><div><button id="prev" aria-label="Sebelumnya">⏮</button><button id="jeda" aria-label="Putar atau jeda">⏸</button><button id="next" aria-label="Berikutnya">⏭</button></div></div>
+<div id="player"><div class="atas"><i id="disc">🎵</i><div id="judul"></div></div><div id="bar2"><i id="isi"></i></div><div><button id="prev" aria-label="Sebelumnya">⏮</button><button id="jeda" aria-label="Putar atau jeda">⏸</button><button id="next" aria-label="Berikutnya">⏭</button></div></div>
 <div id="app"></div>
 <div id="chat" hidden><h3>Diskusi</h3><div id="log"></div><div id="say"><input id="msg" maxlength="200" autocomplete="off"><button id="kirim" class="go">Kirim</button></div></div>
 <div id="foot"></div>
@@ -326,7 +341,7 @@ const sfx={
 };
 function music(){
   muteBtn.textContent=muted?'🔇':'🔊';
-  $('judul').textContent='🎵 '+LAGU[idx][1];$('jeda').textContent=paused?'▶':'⏸';
+  $('judul').textContent=LAGU[idx][1];$('disc').classList.toggle('putar',!(muted||fxOn||paused));$('jeda').textContent=paused?'▶':'⏸';
   if(muted||fxOn||paused)lagu.pause();else lagu.play().catch(()=>{}); // kalau diblokir browser, mulai saat ketukan pertama
 }
 function putar(i){
@@ -337,6 +352,8 @@ function setTrack(phase){
   if(now&&!inGame)putar(0); // game dimulai: ulang dari lagu pembuka
   inGame=now;
 }
+lagu.ontimeupdate=()=>{$('isi').style.width=(lagu.currentTime/lagu.duration*100||0)+'%'};
+lagu.onplay=lagu.onpause=()=>$('disc').classList.toggle('putar',!lagu.paused);
 lagu.onended=()=>putar(idx+1);
 $('prev').onclick=()=>{paused=false;putar(idx-1)};
 $('next').onclick=()=>{paused=false;putar(idx+1)};
@@ -532,4 +549,14 @@ function resume(){
   connect(s.name,s.room);
 }
 resume();
+
+// ---- kartu ucapan: ubah teksnya di sini ----
+const UCAPAN={judul:'Selamat Tahun Baru 2027!',pesan:'Terima kasih sudah mau menerima gw di GC ini selama ini. Terima kasih juga sudah mau main di game buatan gw dan selalu support gw. Gw sangat menghargai itu semua. Semoga kita bisa terus seru-seruan bareng ke depannya!',dari:'jackdev.gh'};
+{const k=document.createElement('div');k.id='kartu';document.body.append(k);
+ const isi=list=>{k.textContent='';const c=document.createElement('div');c.className='isi';k.append(c);
+  for(const [tag,text,cls] of list){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;c.append(e)}return c};
+ isi([['div','💌','besar'],['p','Ada ucapan buat kamu'],['button','Buka kartu','go']]).querySelector('button').onclick=()=>{
+  isi([['div','🎆','besar'],['h2',UCAPAN.judul],['p',UCAPAN.pesan],['p','— '+UCAPAN.dari],['button','Masuk ke desa','go']]).querySelector('button').onclick=()=>k.remove();
+ };
+}
 </script></body></html>
