@@ -533,6 +533,7 @@ function render(v){
     const can=v.targets.includes(i);
     const b=add(g,'button','',(can?'can ':'')+(sel===i?'sel ':'')+(p.alive?'':'dead'));
     add(b,'b',!p.alive?'🪦':p.role?icon[p.role]:'👤');add(b,'span',p.name);add(b,'small',p.role);
+    if(p.afk){add(b,'small','💤 AFK');b.style.borderStyle='dashed'}
     b.disabled=!can;
     b.onclick=()=>{sel=i;render(v)};
     // host bisa kick pemain lain di lobby / setelah game selesai
