@@ -10,7 +10,8 @@ async function redis(...cmd) {
 
 const MIN = 3, MAX = 30, JEDA = 17000; // jeda siang -> malam (ms)
 const active = r => r.phase === 'night' || r.phase === 'day';
-const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day' || p.role !== 'Warga');
+const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day'
+  || !(p.role === 'Warga' || p.role === 'Kepala Desa' || (p.role === 'Cupid' && (r.day || 1) > 1) || (p.role === 'Penyihir' && p.used)));
 
 function start(r) {
   const n = r.players.length;
@@ -18,9 +19,12 @@ function start(r) {
   // Werewolf, Seer, Guardian masing-masing 20% (minimal 1), sisanya Warga (40%)
   const k = Math.max(1, Math.round(n * 0.2));
   const roles = ['Werewolf', 'Seer', 'Guardian'].flatMap(role => Array(k).fill(role));
+  // Role tambahan menggantikan Warga kalau pemainnya cukup
+  for (const [min, role] of [[5, 'Pemburu'], [6, 'Penyihir'], [7, 'Cupid'], [8, 'Kepala Desa']]) if (n >= min && roles.length < n) roles.push(role);
   while (roles.length < n) roles.push('Warga');
+  r.lovers = null;
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
-  r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null, baru: false }));
+  r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null, baru: false, mark: null, first: null, used: false }));
   r.event = null; r.hold = Date.now() + 12000; // tunggu animasi bagi kartu dan cerita
   r.day = 1;
   r.chat = [];
@@ -30,37 +34,52 @@ function start(r) {
 // Suara terbanyak; null kalau seri atau kosong
 function top(r, role) {
   const count = r.players.map(() => 0);
-  for (const p of r.players) if (p.alive && p.pick !== null && p.pick >= 0 && (!role || p.role === role)) count[p.pick]++;
+  for (const p of r.players) if (p.alive && p.pick !== null && p.pick >= 0 && (!role || p.role === role)) count[p.pick] += !role && p.role === 'Kepala Desa' ? 2 : 1;
   const max = Math.max(...count);
   return max > 0 && count.indexOf(max) === count.lastIndexOf(max) ? count.indexOf(max) : null;
 }
 
 const stamp = r => (r.n = (r.n || 0) + 1);
 
+// Matikan pemain, termasuk efek berantai pasangan Cupid dan tembakan Pemburu
+function die(r, i, dead) {
+  const p = r.players[i];
+  if (!p?.alive) return;
+  p.alive = false; dead.push(i);
+  if (r.lovers?.includes(i)) die(r, r.lovers.find(x => x !== i), dead);
+  if (p.role === 'Pemburu' && p.mark !== null) die(r, p.mark, dead);
+}
+const names = (r, list) => list.map(i => r.players[i].name).join(', ');
+
 function resolve(r) {
   if (r.phase === 'night') {
     const kill = top(r, 'Werewolf');
-    if (kill !== null && !r.players.some(p => p.alive && p.role === 'Guardian' && p.pick === kill)) {
-      r.players[kill].alive = false;
-      r.news = `${r.players[kill].name} dimangsa semalam.`;
-    } else r.news = 'Tidak ada korban semalam.';
-    const type = kill === null ? null : r.players[kill].alive ? 'save' : 'kill';
-    r.event = type && { id: stamp(r), type, name: type === 'kill' ? r.players[kill].name : '' };
+    const saved = kill !== null && r.players.some(p => p.alive && p.role === 'Guardian' && p.pick === kill);
+    const poison = r.players.filter(p => p.alive && p.role === 'Penyihir' && p.pick >= 0 && p.pick !== null);
+    poison.forEach(p => { p.used = true; });
+    const dead = [];
+    if (kill !== null && !saved) die(r, kill, dead);
+    poison.forEach(p => die(r, p.pick, dead));
+    r.news = dead.length ? `${names(r, dead)} tewas semalam.` : 'Tidak ada korban semalam.';
+    r.event = dead.length ? { id: stamp(r), type: 'kill', name: names(r, dead) } : saved ? { id: stamp(r), type: 'save', name: '' } : null;
     r.phase = 'day';
     r.hold = Date.now() + 9000; // cerita pagi
   } else {
     const netral = r.players.filter(p => p.alive && p.pick === -1).map(p => p.name);
     let out = top(r);
-    const most = Math.max(0, ...r.players.map((p, t) => r.players.filter(v => v.alive && v.pick === t).length));
+    const weight = v => v.role === 'Kepala Desa' ? 2 : 1;
+    const most = Math.max(0, ...r.players.map((p, t) => r.players.filter(v => v.alive && v.pick === t).reduce((n, v) => n + weight(v), 0)));
     // netral sama banyak atau lebih banyak dari suara tertinggi: tidak ada yang keluar
     const skipped = netral.length > 0 && netral.length >= most;
     if (skipped) out = null;
     // Rekap suara: siapa kena berapa, dan siapa pemilihnya
-    const tally = r.players.map((p, t) => ({ name: p.name, voters: r.players.filter(v => v.alive && v.pick === t).map(v => v.name) }))
+    const tally = r.players.map((p, t) => ({ name: p.name, voters: r.players.filter(v => v.alive && v.pick === t).flatMap(v => weight(v) === 2 ? [v.name, v.name + ' 👑'] : [v.name]) }))
       .filter(x => x.voters.length).sort((a, b) => b.voters.length - a.voters.length);
     if (out !== null) {
-      r.players[out].alive = false;
+      const dead = [];
+      die(r, out, dead);
       r.news = `${r.players[out].name} dikeluarkan. Perannya: ${r.players[out].role}.`;
+      if (dead.length > 1) r.news += ` Ikut tewas: ${names(r, dead.slice(1))}.`;
     } else r.news = skipped ? 'Warga memilih netral, tidak ada yang keluar.' : 'Voting seri, tidak ada yang keluar.';
     r.event = { id: stamp(r), type: 'vote', name: out === null ? '' : r.players[out].name, role: out === null ? '' : r.players[out].role, tally, netral, skipped };
     r.day = (r.day || 1) + 1;
@@ -79,14 +98,15 @@ function targets(r, i) {
   if (!mustAct(r, me) || me.pick !== null) return [];
   const night = r.phase === 'night';
   return r.players.map((p, t) => t).filter(t => r.players[t].alive
-    && (t !== i || (night && me.role === 'Guardian'))
+    && (t !== i || (night && (me.role === 'Guardian' || me.role === 'Cupid')))
+    && !(night && me.role === 'Cupid' && t === me.first)
     && !(night && me.role === 'Werewolf' && r.players[t].role === 'Werewolf'));
 }
 
 function command(r, i, cmd) {
   if (cmd === 'start' && i === 0 && !active(r)) return start(r);
   if (cmd === 'skip' && i === 0 && active(r) && !(r.hold > Date.now())) return resolve(r);
-  if (cmd === 'netral' && r.phase === 'day' && targets(r, i).length) {
+  if (cmd === 'netral' && (r.phase === 'day' || r.players[i].role === 'Penyihir') && targets(r, i).length) {
     r.players[i].pick = -1;
     if (r.players.every(p => !mustAct(r, p) || p.pick !== null)) resolve(r);
     return;
@@ -94,6 +114,12 @@ function command(r, i, cmd) {
   const t = Number(cmd);
   if (!targets(r, i).includes(t)) return;
   const me = r.players[i];
+  if (r.phase === 'night' && me.role === 'Cupid') {
+    if (me.first === null) { me.first = t; me.note = `Pasangan pertama: ${r.players[t].name}. Pilih satu lagi.`; return; }
+    r.lovers = [me.first, t];
+    me.note = `Kamu menjodohkan ${names(r, r.lovers)}.`;
+  }
+  if (r.phase === 'night' && me.role === 'Pemburu') { me.mark = t; me.note = `Bidikanmu: ${r.players[t].name}.`; }
   me.pick = t;
   if (r.phase === 'night' && me.role === 'Seer') {
     const { name, role } = r.players[t];
@@ -117,7 +143,7 @@ function say(r, i, text) {
 function view(r, code, i) {
   const me = r.players[i];
   return {
-    code, day: r.day || 1, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
+    code, love: r.lovers?.includes(i) ? r.players[r.lovers.find(x => x !== i)].name : '', day: r.day || 1, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
     role: r.phase === 'lobby' || me.baru ? '' : me.role,
     targets: targets(r, i),
     canChat: canChat(r, me),
@@ -133,7 +159,7 @@ export default async function handler(req, res) {
   const fail = msg => res.status(400).json({ error: msg });
   if (req.method !== 'POST') return fail('Metode salah.');
   if (!URL_ || !TOKEN) return fail('Database Redis belum disambungkan.');
-  let { room: code = '', name = '', key = '', cmd } = req.body || {};
+  let { room: code = '', name = '', key = '', token = '', cmd } = req.body || {};
   name = String(name).trim(); key = String(key); code = String(code).trim().toUpperCase();
   if (!name || name.length > 16 || !key) return fail('Nama harus 1-16 huruf.');
   const creating = !code;
@@ -170,9 +196,18 @@ export default async function handler(req, res) {
       i = r.players.push({ name, key, role: 'Warga', alive: true, pick: null, note: '', baru: r.phase === 'end' }) - 1;
       cmd = undefined;
     }
+    if (token && await redis('GET', `sess:${token}`) === name.toLowerCase()) r.players[i].acc = name.toLowerCase();
+    const before = r.phase;
     if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat);
     else if (cmd !== undefined) command(r, i, cmd);
     await redis('SET', `room:${code}`, JSON.stringify(r), 'EX', 21600);
+    if (before !== 'end' && r.phase === 'end') {
+      const wolvesWin = r.news.includes('Werewolf menang');
+      for (const p of r.players) if (p.acc && !p.baru) {
+        await redis('INCR', `games:${p.acc}`);
+        if (wolvesWin === (p.role === 'Werewolf')) await redis('INCR', `wins:${p.acc}`);
+      }
+    }
     return res.status(200).json(view(r, code, i));
   } finally {
     await redis('DEL', lock);
