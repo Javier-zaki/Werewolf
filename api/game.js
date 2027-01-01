@@ -13,14 +13,21 @@ const active = r => r.phase === 'night' || r.phase === 'day';
 const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day'
   || !(p.role === 'Warga' || p.role === 'Kepala Desa' || (p.role === 'Cupid' && (r.day || 1) > 1) || (p.role === 'Penyihir' && p.used)));
 
+// Werewolf harus lebih sedikit dari sisa pemain; Cupid dan Kepala Desa maksimal 1
+const sah = (c, n) => c.Werewolf >= 1 && c.Werewolf * 2 < n && c.Cupid <= 1 && c['Kepala Desa'] <= 1
+  && Object.values(c).every(x => x >= 0) && Object.values(c).reduce((a, b) => a + b, 0) <= n;
+
+// Jumlah role: pilihan host (7+ pemain) kalau masih sah, kalau tidak pakai bawaan
+function jumlah(r) {
+  const n = r.players.length;
+  if (n >= 7 && r.cfg && sah(r.cfg, n)) return r.cfg;
+  return { Werewolf: Math.max(1, Math.round(n * 0.2)), Seer: 1, Guardian: 1, Pemburu: +(n >= 5), Penyihir: +(n >= 6), Cupid: +(n >= 7), 'Kepala Desa': +(n >= 8) };
+}
+
 function start(r) {
   const n = r.players.length;
   if (n < MIN) return;
-  // Werewolf 20% (minimal 1), Seer dan Guardian masing-masing 1, sisanya role tambahan lalu Warga
-  const k = Math.max(1, Math.round(n * 0.2));
-  const roles = [...Array(k).fill('Werewolf'), 'Seer', 'Guardian'];
-  // Role tambahan menggantikan Warga kalau pemainnya cukup
-  for (const [min, role] of [[5, 'Pemburu'], [6, 'Penyihir'], [7, 'Cupid'], [8, 'Kepala Desa']]) if (n >= min && roles.length < n) roles.push(role);
+  const roles = Object.entries(jumlah(r)).flatMap(([role, x]) => Array(x).fill(role));
   while (roles.length < n) roles.push('Warga');
   r.lovers = null;
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
@@ -113,6 +120,23 @@ function targets(r, i) {
 }
 
 function command(r, i, cmd) {
+  // Atur jumlah role: hanya host, 7+ pemain, di luar game
+  if (cmd?.atur) {
+    const { role, ubah } = cmd.atur, now = jumlah(r);
+    if (i !== 0 || active(r) || r.players.length < 7 || !Object.hasOwn(now, role) || ![1, -1].includes(ubah)) return;
+    const baru = { ...now, [role]: now[role] + ubah };
+    if (sah(baru, r.players.length)) r.cfg = baru;
+    return;
+  }
+  // Kick: hanya host, hanya di lobby atau setelah game selesai
+  if (typeof cmd?.kick === 'string') {
+    const t = r.players.findIndex(p => p.name === cmd.kick);
+    if (i !== 0 || active(r) || t < 1) return;
+    const [out] = r.players.splice(t, 1);
+    r.banned = [...(r.banned || []), `${out.name.toLowerCase()}|${out.key}`];
+    r.lovers = null;
+    return;
+  }
   if (cmd === 'start' && i === 0 && !active(r)) return start(r);
   if (cmd === 'skip' && i === 0 && active(r) && !(r.hold > Date.now())) return resolve(r);
   if (cmd === 'netral' && (r.phase === 'day' || r.players[i].role === 'Penyihir') && targets(r, i).length) {
@@ -155,6 +179,7 @@ function view(r, code, i) {
     code, love: r.lovers?.includes(i) ? r.players[r.lovers.find(x => x !== i)].name : '', day: r.day || 1, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
     role: r.phase === 'lobby' || me.baru ? '' : me.role,
     targets: targets(r, i),
+    atur: i === 0 && !active(r) && r.players.length >= 7 ? jumlah(r) : null,
     canChat: canChat(r, me),
     chat: (r.chat || []).filter(m => !m.wolf || me.role === 'Werewolf' || r.phase === 'end'),
     players: r.players.map((p, j) => ({
@@ -200,6 +225,7 @@ export default async function handler(req, res) {
     let i = r.players.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
     if (i >= 0 && r.players[i].key !== key) return fail('Nama sudah dipakai.');
     if (i < 0) {
+      if (r.banned?.includes(`${name.toLowerCase()}|${key}`)) return fail('Kamu dikeluarkan dari room ini.');
       if (active(r)) return fail('Game sudah mulai.');
       if (r.players.length >= MAX) return fail(`Room penuh (${MAX} orang).`);
       i = r.players.push({ name, key, role: 'Warga', alive: true, pick: null, note: '', baru: r.phase === 'end' }) - 1;
