@@ -16,14 +16,23 @@ const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day'
 function start(r) {
   const n = r.players.length;
   if (n < MIN) return;
-  // Werewolf, Seer, Guardian masing-masing 20% (minimal 1), sisanya Warga (40%)
+  // Werewolf 20% (minimal 1), Seer dan Guardian masing-masing 1, sisanya role tambahan lalu Warga
   const k = Math.max(1, Math.round(n * 0.2));
-  const roles = ['Werewolf', 'Seer', 'Guardian'].flatMap(role => Array(k).fill(role));
+  const roles = [...Array(k).fill('Werewolf'), 'Seer', 'Guardian'];
   // Role tambahan menggantikan Warga kalau pemainnya cukup
   for (const [min, role] of [[5, 'Pemburu'], [6, 'Penyihir'], [7, 'Cupid'], [8, 'Kepala Desa']]) if (n >= min && roles.length < n) roles.push(role);
   while (roles.length < n) roles.push('Warga');
   r.lovers = null;
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [roles[i], roles[j]] = [roles[j], roles[i]]; }
+  // Yang jadi Werewolf di game sebelumnya: 75% jatahnya dioper ke pemain lain (tetap bisa kena lagi)
+  const lama = r.players.map(p => p.role === 'Werewolf');
+  for (let i = 0; i < n; i++) {
+    if (roles[i] !== 'Werewolf' || !lama[i] || Math.random() >= 0.75) continue;
+    const lain = roles.map((_, j) => j).filter(j => roles[j] !== 'Werewolf' && !lama[j]);
+    if (!lain.length) continue;
+    const j = lain[Math.floor(Math.random() * lain.length)];
+    [roles[i], roles[j]] = [roles[j], roles[i]];
+  }
   r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null, baru: false, mark: null, first: null, used: false }));
   r.event = null; r.hold = Date.now() + 12000; // tunggu animasi bagi kartu dan cerita
   r.day = 1;
