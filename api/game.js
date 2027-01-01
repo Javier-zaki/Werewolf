@@ -172,8 +172,23 @@ function say(r, i, text) {
   r.chat = [...(r.chat || []), { name: me.name, text, wolf: r.phase === 'night' }].slice(-50);
 }
 
+// AFK: HP tidak menghubungi server lebih dari 15 detik (layar mati, pindah aplikasi, sinyal putus)
+const AFK = 15000;
+async function hadir(code, name) {
+  const key = `seen:${code}`, raw = await redis('HGETALL', key) || [], seen = {};
+  for (let i = 0; i < raw.length; i += 2) seen[raw[i]] = Number(raw[i + 1]);
+  const me = name.toLowerCase(), now = Date.now();
+  // cukup dicatat tiap 6 detik supaya hemat kuota Redis
+  if (!(now - seen[me] < 6000)) {
+    await redis('HSET', key, me, now);
+    if (!raw.length) await redis('EXPIRE', key, 21600);
+    seen[me] = now;
+  }
+  return seen;
+}
+
 // Tiap pemain cuma dikirimi informasi yang boleh dia lihat
-function view(r, code, i) {
+function view(r, code, i, seen = {}) {
   const me = r.players[i];
   return {
     code, love: r.lovers?.includes(i) ? r.players[r.lovers.find(x => x !== i)].name : '', day: r.day || 1, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
@@ -183,7 +198,7 @@ function view(r, code, i) {
     canChat: canChat(r, me),
     chat: (r.chat || []).filter(m => !m.wolf || me.role === 'Werewolf' || r.phase === 'end'),
     players: r.players.map((p, j) => ({
-      name: p.name, alive: p.alive,
+      name: p.name, alive: p.alive, afk: !(Date.now() - seen[p.name.toLowerCase()] < AFK),
       role: r.phase !== 'lobby' && !p.baru && (r.phase === 'end' || i === j || (me.role === 'Werewolf' && p.role === 'Werewolf')) ? p.role : ''
     }))
   };
@@ -206,7 +221,7 @@ export default async function handler(req, res) {
     if (!saved) return fail('Room tidak ditemukan.');
     const r = JSON.parse(saved);
     const i = r.players.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
-    if (i >= 0) return r.players[i].key === key ? res.status(200).json(view(r, code, i)) : fail('Nama sudah dipakai.');
+    if (i >= 0) return r.players[i].key === key ? res.status(200).json(view(r, code, i, await hadir(code, name))) : fail('Nama sudah dipakai.');
   }
 
   // Kunci room supaya dua pilihan yang barengan tidak saling menimpa
@@ -243,7 +258,7 @@ export default async function handler(req, res) {
         if (wolvesWin === (p.role === 'Werewolf')) await redis('INCR', `wins:${p.acc}`);
       }
     }
-    return res.status(200).json(view(r, code, i));
+    return res.status(200).json(view(r, code, i, await hadir(code, name)));
   } finally {
     await redis('DEL', lock);
   }
