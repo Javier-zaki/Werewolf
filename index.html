@@ -279,7 +279,7 @@ setBg(localStorage.wwBg||'pesta');
 // satu pemutar saja, supaya HP tetap mengizinkan ganti lagu tanpa ketukan baru
 // Urutan putar. Lagu pertama wajib jadi pembuka lobby dan setiap game baru.
 // Mau nambah lagu: taruh filenya di folder utama, lalu tambahkan satu baris di sini.
-const LAGU=[['/first.m4a','Merry Christmas, Please Don’t Call · Bleachers'],['/iris.m4a','Iris · Goo Goo Dolls'],['/stuck.m4a','Stuck · LANY'],['/thecure.m4a','the cure · Olivia Rodrigo'],['/aboutyou.m4a','About You · The 1975'],['/Glenn Fredly - Januari.m4a','Glenn Fredly · Januari'],['/Alex Crichton - What If I Call.m4a','What If I Call · Alex Crichton'],['/Hivi - Pelangi (Live).m4a','Pelangi (Live) · HIVI!']];
+const LAGU=[['/first.m4a','Merry Christmas, Please Don’t Call · Bleachers'],['/iris.m4a','Iris · Goo Goo Dolls'],['/stuck.m4a','Stuck · LANY'],['/thecure.m4a','the cure · Olivia Rodrigo'],['/aboutyou.m4a','About You · The 1975'],['/Glenn Fredly - Januari.m4a','Glenn Fredly · Januari'],['/Alex Crichton - What If I Call.m4a','What If I Call · Alex Crichton'],['/Hivi! - Pelangi (Live).m4a','Pelangi (Live) · HIVI!']];
 const lagu=new Audio(LAGU[0][0]);lagu.volume=.5;lagu.preload='auto';
 let idx=0,inGame=false,paused=false,fxOn=false;
 const $=id=>document.getElementById(id);
