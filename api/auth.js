@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return fail('Metode salah.');
   if (!URL_ || !TOKEN) return fail('Database Redis belum disambungkan.');
   const { action, username = '', password = '', token = '' } = req.body || {};
-  const stats = async u => ({ username: u, games: Number(await redis('GET', `games:${u}`) || 0), wins: Number(await redis('GET', `wins:${u}`) || 0) });
+  const stats = async u => ({ username: u, games: Number(await redis('GET', `games:${u}`) || 0), wins: Number(await redis('GET', `wins:${u}`) || 0), mvp: Number(await redis('GET', `mvps:${u}`) || 0) });
   if (action === 'me' || action === 'logout') {
     const u = await redis('GET', `sess:${token}`);
     if (!u) return fail('Sesi habis, login lagi.');
