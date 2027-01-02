@@ -29,14 +29,21 @@ function cekBicara(){
     const nama=el.dataset.nama;
     el.classList.toggle('bicara',kini-lama.get(nama)<400);
     // tanda speaker: diri sendiri, atau teman yang suaranya sudah tersambung
-    el.classList.toggle('spk',nama===saya().name||!!panggilan.get(idDari(v.code,nama))?.audio);
+    el.classList.toggle('spk',nama===saya().name||tersambung(panggilan.get(idDari(v.code,nama))));
   }
   window.kecilkanMusik?.(kini-terakhir<2000);
 }
-// Server TURN (perlu kalau pemain beda jaringan / pakai data seluler dan suara tidak tersambung).
-// Isi dari akun penyedia TURN, contoh: {urls:'turn:ALAMAT:3478',username:'USER',credential:'PASSWORD'}
-const TURN=[];
-const opsi=TURN.length?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},...TURN]}}:undefined;
+// Server TURN (Metered): perantara suara supaya bisa ngobrol dari jaringan mana saja.
+// Isi password di antara tanda kutip di bawah ini.
+const TURN_PASSWORD='ywHkUrXN8OWvBwLW';
+const akun={username:'f66241925499bfd0743ac03c',credential:TURN_PASSWORD};
+const opsi=TURN_PASSWORD?{config:{iceServers:[
+  {urls:'stun:stun.relay.metered.ca:80'},
+  {urls:'turn:global.relay.metered.ca:80',...akun},
+  {urls:'turn:global.relay.metered.ca:80?transport=tcp',...akun},
+  {urls:'turn:global.relay.metered.ca:443',...akun},
+  {urls:'turns:global.relay.metered.ca:443?transport=tcp',...akun}
+]}}:undefined;
 // Kalau browser menahan suara, putar lagi pada ketukan berikutnya
 addEventListener('click',()=>{for(const p of panggilan.values())if(p.audio?.paused)p.audio.play().catch(()=>{});ctx?.resume()});
 const idDari=(code,nama)=>{let h=5381;for(const c of nama.toLowerCase())h=(h*33^c.codePointAt(0))>>>0;return 'ww27-'+code+'-'+h.toString(36)};
@@ -54,6 +61,7 @@ const saya=()=>v?.players[v.me];
 // Boleh bicara: lobby, siang (kalau masih hidup), dan setelah game selesai
 const bolehBicara=()=>!!v&&(v.phase==='lobby'||v.phase==='end'||(v.phase==='day'&&saya().alive));
 
+const tersambung=p=>!!p?.audio&&['connected','completed'].includes(p.call.peerConnection?.iceConnectionState);
 function atur(){
   bar.hidden=!v;
   if(!v)return;
@@ -63,8 +71,9 @@ function atur(){
     const o=v.players.find(x=>idDari(v.code,x.name)===id);
     if(p.audio)p.audio.muted=!o||v.phase==='night'||(v.phase==='day'&&!o.alive);
   }
-  const n=[...panggilan.values()].filter(p=>p.audio).length;
-  spk.textContent=aktif?'🔊 Speaker ('+n+')':'🔈 Speaker mati';
+  const semua=[...panggilan.values()],n=semua.filter(tersambung).length;
+  const tahan=semua.some(p=>p.audio?.srcObject&&p.audio.paused);
+  spk.textContent=!aktif?'🔈 Speaker mati':tahan?'👆 Ketuk layar':semua.length&&!n?'⏳ Menyambung…':'🔊 Speaker ('+n+')';
   btn.textContent=!bolehBicara()?(v.phase==='night'?'🌙 Mic mati (malam)':'💀 Mic mati'):punyaMic&&!bisu?'🎙️ Mic nyala':'🔇 Mic mati';
 }
 function terima(call){
@@ -74,7 +83,7 @@ function terima(call){
   const hapus=()=>{if(p.audio){p.audio.srcObject=null;p.audio.remove()}if(panggilan.get(id)===p){panggilan.delete(id);atur()}};
   call.on('close',hapus);call.on('error',hapus);
   // Sambungan gagal: buang supaya dicoba ulang
-  call.on('iceStateChanged',s=>{if(s==='failed'){call.close();hapus()}});
+  call.on('iceStateChanged',s=>{if(s==='failed'){call.close();hapus()}atur()});
   // Panggilan yang tidak tersambung dalam 12 detik dibuang, nanti dicoba lagi
   setTimeout(()=>{if(!p.audio){call.close();hapus()}},12000);
 }
@@ -131,8 +140,8 @@ btn.onclick=async()=>{
     if(!aktif||!v)asli.getTracks().forEach(t=>t.stop());
     else{
       mic=asli;punyaMic=true;bisu=false;ukurSaya=pengukur(asli);
-      // ganti suara sunyi dengan mic di sambungan yang sudah ada
-      for(const p of panggilan.values())for(const x of p.call.peerConnection?.getSenders()||[])x.replaceTrack(asli.getAudioTracks()[0]).catch(()=>{});
+      // sambung ulang supaya mic asli ikut terkirim
+      for(const id of [...panggilan.keys()])if(peer?.open)terima(peer.call(id,mic));
       atur();
     }
   }catch(e){btn.textContent='Izin mic ditolak'}
