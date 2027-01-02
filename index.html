@@ -366,7 +366,7 @@ function setBg(x){document.body.dataset.bg=localStorage.wwBg=x}
 function picker(){
   const box=add(app,'div','','box');add(box,'div','Latar belakang');
   const row=add(box,'div','','bgs');
-  for(const [id,label] of [['pesta','🎆 Pesta 2027'],['aurora','🌌 Aurora'],['desa','🌲 Desa']])add(row,'button',label).onclick=()=>setBg(id);
+  for(const [id,label] of [['pesta','🎆 Pesta 2027'],['aurora','🌌 Aurora'],['desa','🌲 Desa'],['sakura','🌸 Sakura'],['snow','❄️ Snow'],['semanggi','🔮 Sihir Kelam'],['sadness','🌧️ Sadness'],['merah','🍀 Dark Red Clover']])add(row,'button',label).onclick=()=>setBg(id);
 }
 setBg(localStorage.wwBg||'pesta');
 {const sc=document.getElementById('scene');
@@ -686,4 +686,51 @@ resume();
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script src="/voice.js"></script>
 <script src="/update.js"></script>
+<style>
+.bgs{display:grid!important;grid-template-columns:1fr 1fr}
+#tema{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+body[data-phase=day] #tema{display:none}
+#tema i{position:absolute;top:-8vh;animation:jatuh linear infinite}
+#tema .hias{position:absolute;left:0;bottom:0;width:100%;height:32vh}
+body[data-bg=sakura][data-phase=night]{background:linear-gradient(#1c1240,#6d2f6b 60%,#e98aa8) fixed}
+body[data-bg=snow][data-phase=night]{background:linear-gradient(#071530,#27507d 65%,#a9c9e6) fixed}
+body[data-bg=semanggi][data-phase=night]{background:radial-gradient(circle at 70% 75%,#2b2a72,#140b2e 55%,#05030c) fixed}
+body[data-bg=sadness][data-phase=night]{background:linear-gradient(#0b0f16,#2a3442 60%,#3d4856) fixed}
+body[data-bg=merah][data-phase=night]{background:radial-gradient(circle at 50% 25%,#5c0b18,#17060c 55%,#000) fixed}
+body[data-bg=merah] #tema i{width:24px;height:24px;filter:drop-shadow(0 0 6px #ff1f3d)}
+body[data-bg=desa][data-phase=night]{background:linear-gradient(#08121f,#143a38 70%,#1f4a2e) fixed}
+body[data-bg=sakura] #tema i{width:11px;height:9px;background:#ffb7d0;border-radius:80% 0 80% 50%}
+body[data-bg=snow] #tema i{width:7px;height:7px;background:#fff;border-radius:50%;box-shadow:0 0 8px #fff}
+body[data-bg=semanggi] #tema i{width:6px;height:6px;border-radius:50%;background:#bff0ff;box-shadow:0 0 10px 3px #5fd8ff}
+body[data-bg=sadness] #tema i{width:1.5px;height:22px;background:linear-gradient(#0000,#b9d2ee);animation-name:hujan}
+body[data-bg=desa] #tema i,body[data-bg=aurora] #tema i{top:auto;width:5px;height:5px;border-radius:50%;background:#ffe27a;box-shadow:0 0 10px 2px #ffd23f;animation-name:kunang;animation-direction:alternate}
+body[data-bg=aurora] #tema i{background:#8fffe0;box-shadow:0 0 10px 2px #3dffc0}
+@keyframes jatuh{to{translate:18vw 115vh;rotate:540deg}}
+@keyframes hujan{to{translate:-4vw 115vh}}
+@keyframes kunang{from{opacity:.1}to{opacity:1;translate:30px -60px}}
+@media (prefers-reduced-motion:reduce){#tema i{display:none}}
+</style>
+<script>
+{const t=document.createElement('div');t.id='tema';document.body.append(t);
+const svg=(v,isi)=>'<svg class="hias" viewBox="'+v+'" preserveAspectRatio="xMidYMax slice">'+isi+'</svg>';
+const daun='<svg viewBox="-10 -10 20 20">'+[0,90,180,270].map(r=>'<path transform="rotate('+r+')" d="M0 0C-8-3-6-11 0-7C6-11 8-3 0 0Z" fill="#050505" stroke="#c4122f" stroke-width=".7"/>').join('')+'</svg>';
+const HIAS={
+ merah:svg('0 0 100 60','<g fill="none" stroke="#c4122f" opacity=".45"><ellipse cx="50" cy="48" rx="34" ry="10"/><ellipse cx="50" cy="48" rx="25" ry="7"/><path d="M50 38L70 54H30ZM50 58L30 42h40Z"/></g>'),
+ sakura:svg('0 0 100 60','<circle cx="76" cy="14" r="9" fill="#ffe3ec" opacity=".85"/><path d="M0 60Q30 40 55 52T100 46V60Z" fill="#2a1030"/><path d="M12 54V30M26 54V30M6 30q13 4 26 0M10 36h18" stroke="#b8243f" stroke-width="2.4" fill="none"/>'),
+ snow:svg('0 0 100 60','<path d="M0 60V46L22 26L40 46L62 18L100 50V60Z" fill="#8fb2d4"/><path d="M0 60V52Q30 42 55 52T100 50V60Z" fill="#eef6ff"/>'),
+ semanggi:svg('0 0 100 60','<g transform="translate(70 30)"><g fill="none" stroke="#5fd8ff" stroke-width=".6"><circle r="21"/><circle r="17" stroke-dasharray="3 2"/><path d="M0-17L15 9H-15ZM0 17L-15-9H15Z"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite" additive="sum"/></g></g>'
+  +'<path d="M54 60Q58 34 70 32Q82 34 86 60Z" fill="#4b2a82" stroke="#12091f" stroke-width="1"/><circle cx="70" cy="27" r="7" fill="#ffd9bd"/><path d="M61 28Q60 16 70 16Q81 16 79 30L74 22Q68 27 61 28Z" fill="#cfe0ff"/><path d="M56 23Q70 18 84 23L76 20L74 5L64 20Z" fill="#2c1654" stroke="#5fd8ff" stroke-width=".5"/><path d="M67 28h2M72 28h2" stroke="#12091f" stroke-width="1.6"/>'
+  +'<g><path d="M30 40l10 3 10-3v10l-10 3-10-3Z" fill="#f4ecd2" stroke="#6a3fb0" stroke-width="1.4"/><path d="M40 43v10" stroke="#6a3fb0"/><animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur="3s" repeatCount="indefinite"/></g>'
+  +'<ellipse cx="82" cy="37" rx="4" ry="5" fill="#a77b4f"/><circle cx="80.4" cy="35.5" r="1.4" fill="#ffd45e"/><circle cx="83.6" cy="35.5" r="1.4" fill="#ffd45e"/>'),
+ sadness:svg('0 0 100 60','<path d="M0 60V50H100V60Z" fill="#141a24"/><ellipse cx="34" cy="55" rx="16" ry="1.6" fill="#55677d"/><path d="M72 50V22M72 22h7v5h-7" stroke="#10151d" stroke-width="1.6" fill="none"/><circle cx="78" cy="28" r="6" fill="#ffd98a" opacity=".25"/>')
+};
+const isi=bg=>{t.innerHTML=HIAS[bg]||'';if(bg==='pesta')return;
+ const n=bg==='sadness'?60:bg==='snow'?45:bg==='desa'||bg==='aurora'?18:22,hujan=bg==='sadness';
+ for(let i=0;i<n;i++){const f=document.createElement('i');const d=hujan?.8+i%5*.15:7+i%6*1.4;
+  f.style.cssText='left:'+(i*37%110-10)+'%;animation-duration:'+d+'s;animation-delay:-'+(i*.73%d)+'s;scale:'+(.6+i%4*.2);
+  if(bg==='desa'||bg==='aurora')f.style.top=(35+i*29%60)+'%';
+  if(bg==='merah')f.innerHTML=daun;t.append(f)}};
+new MutationObserver(()=>isi(document.body.dataset.bg)).observe(document.body,{attributeFilter:['data-bg']});
+isi(document.body.dataset.bg)}
+</script>
 </body></html>
