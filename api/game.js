@@ -165,11 +165,14 @@ function command(r, i, cmd) {
 // Malam: hanya werewolf yang bisa ngobrol. Yang mati cuma bisa baca.
 const canChat = (r, p) => r.phase === 'night' ? p.alive && p.role === 'Werewolf' : p.alive || !active(r);
 
-function say(r, i, text) {
+function say(r, i, text, balas) {
   const me = r.players[i];
   text = String(text).trim().slice(0, 200);
   if (!text || !canChat(r, me)) return;
-  r.chat = [...(r.chat || []), { name: me.name, text, wolf: r.phase === 'night' }].slice(-50);
+  // Balasan: kutipan diambil dari server. Bisikan werewolf hanya boleh dikutip di malam hari (sesama werewolf).
+  const q = (r.chat || []).find(m => m.id && m.id === balas);
+  const re = q && (!q.wolf || r.phase === 'night') ? { name: q.name, text: q.text.slice(0, 60) } : undefined;
+  r.chat = [...(r.chat || []), { id: stamp(r), name: me.name, text, wolf: r.phase === 'night', re }].slice(-50);
 }
 
 // AFK: HP tidak menghubungi server lebih dari 15 detik (layar mati, pindah aplikasi, sinyal putus)
@@ -251,7 +254,7 @@ export default async function handler(req, res) {
     if (cmd && typeof cmd.avatar === 'string') {
       // Avatar cuma bisa diganti di luar permainan
       if (['cowok', 'cewek', 'kucing', 'robot', 'alien', 'hantu'].includes(cmd.avatar) && (r.phase === 'lobby' || r.phase === 'end')) r.players[i].av = cmd.avatar;
-    } else if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat);
+    } else if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat, cmd.balas);
     else if (cmd !== undefined) command(r, i, cmd);
     await redis('SET', `room:${code}`, JSON.stringify(r), 'EX', 21600);
     if (before !== 'end' && r.phase === 'end') {
