@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Werewolf online</title>
+<title>Werewolf 2027</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#090720"><link rel="apple-touch-icon" href="/icon-192.png">
+<script src="/art.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--fg:#f1efff;--card:#ffffff14;--line:#ffffff30;--acc:#ffca5c}
@@ -162,17 +164,13 @@ body:not([data-bg=pesta]) .fw,body[data-phase=day] .fw{display:none}
 #bar2{height:.3rem;border-radius:1rem;background:#ffffff30;margin:.6rem 0 .2rem;overflow:hidden}
 #isi{display:block;height:100%;width:0;background:var(--acc)}
 #player button{border-radius:2rem;background:#ffffff1f}
-#kartu{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:1.5rem;overflow-y:auto;background:radial-gradient(#3a1650ee,#090720fa)}
-#kartu .isi{width:min(22rem,100%);text-align:center;padding:1.8rem 1.4rem;border-radius:1.8rem;background:linear-gradient(135deg,#ffffff30,#ffffff10);border:1px solid #ffffff55;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 1rem 3rem #0008;animation:muncul .7s both}
-#kartu .besar{font-size:5rem;animation:goyang 1.6s ease-in-out infinite}
-#kartu h2{font:700 2.4rem/1.1 'Grenze Gotisch',serif;color:var(--acc);margin:.5rem 0}
 @keyframes spin{to{rotate:360deg}}
-@keyframes muncul{from{opacity:0;scale:.7;translate:0 2rem}}
-@keyframes goyang{50%{rotate:8deg;scale:1.08}}
+.kar{width:3.6rem;height:3.6rem;vertical-align:middle}
+.victim .kar,.stage>.kar{width:8rem;height:8rem}
 </style></head><body>
 <div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div>
 <button id="mute" aria-label="Musik"></button>
-<div id="ver">v2.0.0 · 2027</div>
+<div id="ver">v3.0.0 · 2027</div>
 <a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a>
 <div id="player"><div class="atas"><i id="disc">🎵</i><div id="judul"></div></div><div id="bar2"><i id="isi"></i></div><div><button id="prev" aria-label="Sebelumnya">⏮</button><button id="jeda" aria-label="Putar atau jeda">⏸</button><button id="next" aria-label="Berikutnya">⏭</button></div></div>
 <div id="app"></div>
@@ -231,7 +229,8 @@ function home(msg){
   const code=add(app,'input','');code.placeholder='Kode room';code.maxLength=5;
   code.value=new URLSearchParams(location.search).get('room')||'';
   add(app,'button','Gabung room').onclick=()=>code.value.trim()?connect(name.value,code.value):home('Isi kode room dulu.');
-  account(name);
+  akun(name);
+  tombolUnduh();
   picker();
   cards(app);
   const d=add(app,'details','','box');add(d,'summary','Cara main');
@@ -243,25 +242,50 @@ async function auth(body){
   try{return await (await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json()}
   catch(e){return {error:'Gagal terhubung.'}}
 }
-async function account(name){
-  const box=add(app,'details','','box');const title=add(box,'summary','👤 Akun (opsional)');
+// Di menu cuma ada tombol akun; login dan daftar punya halaman sendiri
+async function akun(name){
+  const box=add(app,'div','','box');
   const token=localStorage.wwToken;
-  if(token){
-    const me=await auth({action:'me',token});
-    if(me.error){localStorage.removeItem('wwToken');title.textContent='👤 '+me.error;return}
-    name.value=me.username;name.readOnly=true;box.open=true;
-    title.textContent='👤 '+me.username;
-    add(box,'p','Main: '+me.games+' · Menang: '+me.wins);
-    add(box,'button','Logout').onclick=async()=>{await auth({action:'logout',token});localStorage.removeItem('wwToken');home()};
+  if(!token){
+    add(box,'button','👤 Login').onclick=()=>halamanAkun('login');
+    add(box,'button','Daftar akun baru').onclick=()=>halamanAkun('register');
     return;
   }
-  const u=add(box,'input','');u.placeholder='Username';u.maxLength=16;u.autocomplete='username';
-  const p=add(box,'input','');p.placeholder='Password (min. 8)';p.type='password';p.maxLength=72;
-  const note=add(box,'p','Akun menyimpan jumlah main dan menang.');
-  for(const [action,label] of [['login','Login'],['register','Daftar akun baru']])add(box,'button',label).onclick=async()=>{
-    const r=await auth({action,username:u.value,password:p.value});
-    if(r.error){note.textContent=r.error;return}
+  const me=await auth({action:'me',token});
+  if(me.error){localStorage.removeItem('wwToken');add(box,'div',me.error);add(box,'button','Login').onclick=()=>halamanAkun('login');return}
+  name.value=me.username;name.readOnly=true;
+  add(box,'b','👤 '+me.username);add(box,'div','Main: '+me.games+' · Menang: '+me.wins);
+  add(box,'button','Logout').onclick=async()=>{await auth({action:'logout',token});localStorage.removeItem('wwToken');home()};
+}
+function halamanAkun(mode){
+  const daftar=mode==='register';
+  app.textContent='';
+  add(app,'h1',daftar?'Daftar':'Login');
+  const u=add(app,'input','');u.placeholder='Username';u.maxLength=16;u.autocomplete='username';
+  const pw=t=>{const p=add(app,'input','');p.placeholder=t;p.type='password';p.maxLength=72;p.autocomplete=daftar?'new-password':'current-password';return p};
+  const p=pw('Password (min. 8)'),p2=daftar?pw('Ulangi password'):null;
+  const note=add(app,'p',daftar?'Akun menyimpan jumlah main dan menang. Belum ada fitur lupa password.':'');
+  const ok=add(app,'button',daftar?'Buat akun':'Masuk','go');
+  ok.onclick=async()=>{
+    if(p2&&p.value!==p2.value){note.textContent='Password-nya beda.';return}
+    ok.disabled=true;
+    const r=await auth({action:mode,username:u.value,password:p.value});
+    if(r.error){ok.disabled=false;note.textContent=r.error;return}
     localStorage.wwToken=r.token;home();
+  };
+  add(app,'button',daftar?'Sudah punya akun? Login':'Belum punya akun? Daftar').onclick=()=>halamanAkun(daftar?'login':'register');
+  add(app,'button','Kembali').onclick=()=>home();
+}
+// ---- pasang game di HP ----
+let pasang=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();pasang=e});
+navigator.serviceWorker?.register('/sw.js');
+function tombolUnduh(){
+  const b=add(app,'button','📲 Unduh game','go');
+  const info=add(app,'p','');
+  b.onclick=async()=>{
+    if(pasang){pasang.prompt();await pasang.userChoice;pasang=null;return}
+    info.textContent='Di iPhone: buka di Safari, ketuk Bagikan, lalu “Tambah ke Layar Utama”. Di Android: menu ⋮ Chrome, lalu “Instal aplikasi”.';
   };
 }
 // ---- pilihan latar ----
@@ -377,7 +401,7 @@ function cards(parent){
     add(parent,'h3',title);
     const g=add(parent,'div','','cards');
     for(const [ic,nama,ket] of data){
-      const c=add(g,'div','',cls);add(c,'i',ic);add(c,'b',nama);add(c,'span',ket||'🔒 Segera hadir');
+      const c=add(g,'div','',cls);add(c,'i','').innerHTML=karakter(nama);add(c,'b',nama);add(c,'span',ket||'🔒 Segera hadir');
     }
   };
   list('Kartu yang dimainkan',aktif,'');
@@ -437,7 +461,7 @@ function animate(v){
   if(!first&&v.phase==='day'&&lastPhase==='night')pagi(v.day,e);
   if(s&&s.id>lastSeen){lastSeen=s.id;if(!first)queue.push(['seer','<div class="card"><div>❔</div><div>'+icon[s.role]+'<small>'+s.role+'</small></div></div><div class="eye">👁️</div>','Kamu mengintip '+s.name+'…'])}
   if(e&&e.id>lastEvent){lastEvent=e.id;if(!first){
-    if(e.type==='kill')queue.push(['kill','<div class="victim">🧍</div><div class="slash"></div><div class="slash"></div>',e.name+' dimangsa werewolf!']);
+    if(e.type==='kill')queue.push(['kill','<div class="victim">'+karakter('cowok')+'</div><div class="slash"></div><div class="slash"></div>',e.name+' dimangsa werewolf!']);
     if(e.type==='save')queue.push(['save','<div>🧍</div><div class="ring"></div><div class="shield">🛡️</div>','Serangan werewolf ditangkis!']);
     if(e.type==='vote'){
       // nama pemain di-escape karena masuk ke innerHTML
@@ -446,7 +470,7 @@ function animate(v){
       const rows=e.tally.map((x,i)=>'<li style="animation-delay:'+Math.min(i*.25,2)+'s"><div><b>'+esc(x.name)+'</b><b>'+x.voters.length+' suara</b></div><i style="width:'+(x.voters.length/max*100)+'%"></i><small>Dipilih oleh: '+x.voters.map(esc).join(', ')+'</small></li>').join('');
       const abstain=netral.length?'<li><div><b>🤷 Netral</b><b>'+netral.length+' suara</b></div><i style="width:'+(netral.length/max*100)+'%;background:#9a96b8"></i><small>'+netral.map(esc).join(', ')+'</small></li>':'';
       queue.push(['vote','<h3>Hasil voting</h3><ul class="tally">'+(rows+abstain||'<li>Tidak ada yang vote.</li>')+'</ul>',e.name?e.name+' paling dicurigai…':e.skipped?'Warga memilih netral. Tidak ada yang keluar.':'Seri, tidak ada yang keluar.','','',v.phase==='end'?8000:9000]);
-      if(e.name)queue.push(['buang','<div class="victim">🧍</div><div class="cap">'+icon[e.role]+' '+e.role+'!</div>',e.name+' diusir dari desa!','','',3800]);
+      if(e.name)queue.push(['buang','<div class="victim">'+karakter('cowok')+'</div><div class="cap">'+icon[e.role]+' '+e.role+'!</div>',e.name+' diusir dari desa!','','',3800]);
       if(v.phase!=='end')malam(v.day);
     }
   }}
@@ -492,6 +516,7 @@ async function send(cmd){
 
 const desc={Werewolf:'Mangsa satu orang tiap malam.',Seer:'Intip role satu orang tiap malam.',Guardian:'Lindungi satu orang tiap malam.',Warga:'Temukan werewolf lewat diskusi dan voting.',Penyihir:'Punya satu racun. Pakai di malam yang tepat.',Pemburu:'Bidik satu orang tiap malam. Kalau kamu mati, dia ikut.',Cupid:'Malam pertama, jodohkan dua orang. Kalau satu mati, pasangannya ikut.','Kepala Desa':'Suara votingmu dihitung dua.'};
 let sel=null,selPhase='';
+let avTerkirim='';
 function render(v){
   app.textContent='';foot.textContent='';document.body.dataset.phase=v.phase;
   chat.querySelector('h3').textContent=v.phase==='day'?'Diskusi: siapa yang di-vote?':'Diskusi';
@@ -506,7 +531,7 @@ function render(v){
     add(app,'div','Kamu sudah masuk. Tunggu host memulai ronde baru.','box');
   }else{
     add(app,'div',v.news,'box');
-    const r=add(app,'div','','box role');add(r,'span',icon[v.role]);
+    const r=add(app,'div','','box role');add(r,'span','').innerHTML=karakter(v.role);
     add(r,'div',v.role+(v.alive?'':' (mati, jangan bocorin)')+'. '+desc[v.role]);
     if(v.note)add(app,'div',v.note,'box');
     if(v.love)add(app,'div','💘 Kamu berjodoh dengan '+v.love+'. Kalau dia mati, kamu ikut.','box');
@@ -528,11 +553,21 @@ function render(v){
     }
   }
   const g=add(foot,'div','','grid');
+  if(v.phase==='lobby'||v.phase==='end'){
+    const mine=v.players[v.me].av,simpan=localStorage.wwAv;
+    if(simpan&&AVATAR[simpan]&&simpan!==mine&&avTerkirim!==v.code){avTerkirim=v.code;send({avatar:simpan})}
+    const box=add(app,'div','','box');add(box,'b','Pilih avatar kamu');
+    const row=add(box,'div','','grid');
+    for(const [id,label] of Object.entries(AVATAR)){
+      const t=add(row,'button','',id===mine?'sel':'');add(t,'b','').innerHTML=karakter(id);add(t,'span',label);
+      t.onclick=()=>{localStorage.wwAv=id;avTerkirim=v.code;send({avatar:id})};
+    }
+  }
   let ok;
   v.players.forEach((p,i)=>{
     const can=v.targets.includes(i);
     const b=add(g,'button','',(can?'can ':'')+(sel===i?'sel ':'')+(p.alive?'':'dead'));
-    add(b,'b',!p.alive?'🪦':p.role?icon[p.role]:'👤');add(b,'span',p.name);add(b,'small',p.role);
+    add(b,'b','').innerHTML=karakter(!p.alive?'mati':p.role||p.av);add(b,'span',p.name);add(b,'small',p.role);
     if(p.afk){add(b,'small','💤 AFK');b.style.borderStyle='dashed'}
     b.disabled=!can;
     b.onclick=()=>{sel=i;render(v)};
@@ -571,13 +606,4 @@ function resume(){
 }
 resume();
 
-// ---- kartu ucapan: ubah teksnya di sini ----
-const UCAPAN={judul:'Selamat Tahun Baru 2027!',pesan:'Terima kasih sudah mau menerima gw di GC ini selama ini. Terima kasih juga sudah mau main di game buatan gw dan selalu support gw. Gw sangat menghargai itu semua. Semoga kita bisa terus seru-seruan bareng ke depannya!',dari:'jackdev.gh'};
-{const k=document.createElement('div');k.id='kartu';document.body.append(k);
- const isi=list=>{k.textContent='';const c=document.createElement('div');c.className='isi';k.append(c);
-  for(const [tag,text,cls] of list){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;c.append(e)}return c};
- isi([['div','💌','besar'],['p','Ada ucapan buat kamu'],['button','Buka kartu','go']]).querySelector('button').onclick=()=>{
-  isi([['div','🎆','besar'],['h2',UCAPAN.judul],['p',UCAPAN.pesan],['p','— '+UCAPAN.dari],['button','Masuk ke desa','go']]).querySelector('button').onclick=()=>k.remove();
- };
-}
 </script></body></html>
