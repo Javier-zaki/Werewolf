@@ -197,8 +197,8 @@ function view(r, code, i, seen = {}) {
     atur: i === 0 && !active(r) && r.players.length >= 7 ? jumlah(r) : null,
     canChat: canChat(r, me),
     chat: (r.chat || []).filter(m => !m.wolf || me.role === 'Werewolf' || r.phase === 'end'),
-    players: r.players.map((p, j) => ({
-      name: p.name, alive: p.alive, afk: !(Date.now() - seen[p.name.toLowerCase()] < AFK),
+    me: i, players: r.players.map((p, j) => ({
+      name: p.name, av: p.av || 'cowok', alive: p.alive, afk: !(Date.now() - seen[p.name.toLowerCase()] < AFK),
       role: r.phase !== 'lobby' && !p.baru && (r.phase === 'end' || i === j || (me.role === 'Werewolf' && p.role === 'Werewolf')) ? p.role : ''
     }))
   };
@@ -248,7 +248,10 @@ export default async function handler(req, res) {
     }
     if (token && await redis('GET', `sess:${token}`) === name.toLowerCase()) r.players[i].acc = name.toLowerCase();
     const before = r.phase;
-    if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat);
+    if (cmd && typeof cmd.avatar === 'string') {
+      // Avatar cuma bisa diganti di luar permainan
+      if (['cowok', 'cewek', 'kucing', 'robot', 'alien', 'hantu'].includes(cmd.avatar) && (r.phase === 'lobby' || r.phase === 'end')) r.players[i].av = cmd.avatar;
+    } else if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat);
     else if (cmd !== undefined) command(r, i, cmd);
     await redis('SET', `room:${code}`, JSON.stringify(r), 'EX', 21600);
     if (before !== 'end' && r.phase === 'end') {
