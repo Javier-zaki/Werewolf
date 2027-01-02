@@ -102,6 +102,12 @@ button:disabled{cursor:default;opacity:.55}
 #log .wolf{font-style:italic}
 .grid button.bicara>b{border-radius:1rem;outline:3px solid #3ddc84;outline-offset:1px;animation:bicara .8s ease-in-out infinite alternate}
 @keyframes bicara{to{box-shadow:0 0 .9rem 3px #3ddc84}}
+#log p[data-id]{cursor:pointer}
+#log .kutip{display:block;border-left:3px solid;padding-left:.5rem;font-size:.8rem;opacity:.75}
+#balas{display:flex;gap:.5rem;align-items:center;font-size:.85rem;border-left:3px solid var(--acc);padding-left:.6rem;margin-top:.4rem}
+#balas[hidden]{display:none}
+#balas span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#balas button{width:auto;margin:0;padding:.3rem .7rem}
 #say{display:flex;gap:.5rem;align-items:center}
 #say button{width:auto}
 /* suasana desa */
@@ -189,7 +195,7 @@ button:active:not(:disabled){transform:scale(.96);opacity:.75}
 <a id="wm" href="https://www.instagram.com/jackdev.gh" target="_blank" rel="noopener">Follow IG Dev <b>@jackdev.gh</b></a>
 <div id="player"><div class="atas"><i id="disc">🎵</i><div id="judul"></div></div><div id="bar2"><i id="isi"></i></div><div><button id="prev" aria-label="Sebelumnya">⏮</button><button id="jeda" aria-label="Putar atau jeda">⏸</button><button id="next" aria-label="Berikutnya">⏭</button></div></div>
 <div id="app"></div>
-<div id="chat" hidden><h3>Diskusi</h3><div id="log"></div><div id="say"><input id="msg" maxlength="200" autocomplete="off"><button id="kirim" class="go">Kirim</button></div></div>
+<div id="chat" hidden><h3>Diskusi</h3><div id="log"></div><div id="balas" hidden><span></span><button aria-label="Batal balas">✕</button></div><div id="say"><input id="msg" maxlength="200" autocomplete="off"><button id="kirim" class="go">Kirim</button></div></div>
 <div id="foot"></div>
 <script>
 const app=document.getElementById('app'),foot=document.getElementById('foot');
@@ -223,17 +229,31 @@ async function leave(){
   forget();session=null;home();
 }
 const chat=document.getElementById('chat'),log=document.getElementById('log'),msg_=document.getElementById('msg'),kirim=document.getElementById('kirim');
+let balas=null; // pesan yang sedang dibalas
+const barBalas=document.getElementById('balas');
+function pilihBalas(m){
+  balas=m?m.id:null;barBalas.hidden=!m;
+  if(m){barBalas.querySelector('span').textContent='Membalas '+m.name+': '+m.text;msg_.focus()}
+}
+barBalas.querySelector('button').onclick=()=>pilihBalas(null);
 function showChat(v){
+  // warna nama otomatis: beda untuk tiap pemain, sama di semua HP
+  const warna=nama=>{const n=v.players.findIndex(x=>x.name===nama);return n<0?'':'hsl('+Math.round(n*137.5+40)%360+' 85% 70%)'};
+  if(!v.canChat||(balas&&!(v.chat||[]).some(m=>m.id===balas&&(!m.wolf||v.phase==='night'))))pilihBalas(null);
   const bottom=chat.hidden||log.scrollHeight-log.scrollTop-log.clientHeight<40;
   chat.hidden=false;log.textContent='';
   for(const m of v.chat||[]){
     const p=document.createElement('p'),b=document.createElement('b');
     if(m.wolf)p.className='wolf';
     b.textContent=(m.wolf?'🐺 ':'')+m.name+': ';
-    // warna nama otomatis: beda untuk tiap pemain, sama di semua HP
-    const n=v.players.findIndex(x=>x.name===m.name);
-    if(n>=0)b.style.color='hsl('+Math.round(n*137.5+40)%360+' 85% 70%)';
-    p.append(b,m.text);log.append(p);
+    b.style.color=warna(m.name);
+    if(m.re){
+      const k=document.createElement('span');k.className='kutip';k.style.borderColor=warna(m.re.name);
+      k.textContent=m.re.name+': '+m.re.text;p.append(k);
+    }
+    p.append(b,m.text);
+    // ketuk pesan untuk membalas
+    if(m.id&&v.canChat&&(!m.wolf||v.phase==='night')){p.dataset.id=m.id;p.onclick=()=>pilihBalas(m)}log.append(p);
   }
   if(!log.childElementCount)log.textContent='Belum ada pesan.';
   if(bottom)log.scrollTop=log.scrollHeight;
@@ -243,8 +263,9 @@ function showChat(v){
 async function sendChat(){
   const text=msg_.value.trim();
   if(!text||kirim.disabled)return;
-  msg_.value='';
-  if(!await send({chat:text})&&!msg_.value)msg_.value=text;
+  const re=balas;
+  msg_.value='';pilihBalas(null);
+  if(!await send({chat:text,balas:re})&&!msg_.value)msg_.value=text;
 }
 kirim.onclick=sendChat;
 msg_.onkeydown=e=>{if(e.key==='Enter')sendChat()};
@@ -253,7 +274,7 @@ const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;
 const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
 function home(msg){
   window.suara?.(null);
-  chat.hidden=true;msg_.value='';setTrack('lobby');clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
+  chat.hidden=true;msg_.value='';pilihBalas(null);setTrack('lobby');clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
   add(app,'div','🎆','sky');add(app,'h1','Werewolf 2027');add(app,'div','🎉 Selamat Tahun Baru 2027! Edisi spesial pesta tengah malam.','box ny');
   add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
   if(msg)add(app,'div',msg,'box');
