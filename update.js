@@ -1,6 +1,6 @@
 // Notifikasi update otomatis: membandingkan isi file di server dengan yang sedang dipakai.
 (()=>{
-const FILES=['/index.html','/art.js','/rolling.js','/update.js'];
+const FILES=['/index.html','/art.js','/rolling.js','/voice.js','/update.js'];
 async function sidik(){
   let teks='';
   for(const f of FILES){const r=await fetch(f,{cache:'no-store'});if(!r.ok)throw 0;teks+=await r.text()}
