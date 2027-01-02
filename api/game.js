@@ -14,14 +14,14 @@ const mustAct = (r, p) => p.alive && active(r) && (r.phase === 'day'
   || !(p.role === 'Warga' || p.role === 'Kepala Desa' || (p.role === 'Cupid' && (r.day || 1) > 1) || (p.role === 'Penyihir' && p.used)));
 
 // Werewolf harus lebih sedikit dari sisa pemain; Cupid dan Kepala Desa maksimal 1
-const sah = (c, n) => c.Werewolf >= 1 && c.Werewolf * 2 < n && c.Cupid <= 1 && c['Kepala Desa'] <= 1
+const sah = (c, n) => c.Werewolf >= 1 && c.Werewolf * 2 < n && c.Cupid <= 1
   && Object.values(c).every(x => x >= 0) && Object.values(c).reduce((a, b) => a + b, 0) <= n;
 
 // Jumlah role: pilihan host (7+ pemain) kalau masih sah, kalau tidak pakai bawaan
 function jumlah(r) {
   const n = r.players.length;
-  if (n >= 7 && r.cfg && sah(r.cfg, n)) return r.cfg;
-  return { Werewolf: Math.max(1, Math.round(n * 0.2)), Seer: 1, Guardian: 1, Pemburu: +(n >= 5), Penyihir: +(n >= 6), Cupid: +(n >= 7), 'Kepala Desa': +(n >= 8) };
+  if (r.cfg && sah(r.cfg, n)) return r.cfg;
+  return { Werewolf: Math.max(1, Math.round(n * 0.2)), Seer: 1, Guardian: +(n >= 3), Pemburu: +(n >= 5), Penyihir: +(n >= 6), Cupid: +(n >= 7), 'Kepala Desa': +(n >= 8) };
 }
 
 function start(r) {
@@ -40,7 +40,7 @@ function start(r) {
     const j = lain[Math.floor(Math.random() * lain.length)];
     [roles[i], roles[j]] = [roles[j], roles[i]];
   }
-  r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null, baru: false, mark: null, first: null, used: false }));
+  r.players.forEach((p, i) => Object.assign(p, { role: roles[i], alive: true, pick: null, note: '', seen: null, baru: false, mark: null, first: null, used: false, skor: 0, jasa: [] }));
   r.event = null; r.hold = Date.now() + 12000; // tunggu animasi bagi kartu dan cerita
   r.day = 1;
   r.chat = [];
@@ -57,12 +57,16 @@ function top(r, role) {
 
 const stamp = r => (r.n = (r.n || 0) + 1);
 
+// Poin MVP: tiap aksi berpengaruh dicatat
+function poin(p, n, jasa) { p.skor = (p.skor || 0) + n; if (jasa && !(p.jasa ||= []).includes(jasa)) p.jasa.push(jasa); }
+
 // Matikan pemain, termasuk efek berantai pasangan Cupid dan tembakan Pemburu
 function die(r, i, dead) {
   const p = r.players[i];
   if (!p?.alive) return;
   p.alive = false; dead.push(i);
   if (r.lovers?.includes(i)) die(r, r.lovers.find(x => x !== i), dead);
+  if (p.role === 'Pemburu' && p.mark !== null && r.players[p.mark]?.alive && r.players[p.mark].role === 'Werewolf') poin(p, 4, 'menembak werewolf');
   if (p.role === 'Pemburu' && p.mark !== null) die(r, p.mark, dead);
 }
 const names = (r, list) => list.map(i => r.players[i].name).join(', ');
@@ -72,7 +76,12 @@ function resolve(r) {
     const kill = top(r, 'Werewolf');
     const saved = kill !== null && r.players.some(p => p.alive && p.role === 'Guardian' && p.pick === kill);
     const poison = r.players.filter(p => p.alive && p.role === 'Penyihir' && p.pick >= 0 && p.pick !== null);
-    poison.forEach(p => { p.used = true; });
+    poison.forEach(p => { p.used = true; r.players[p.pick].role === 'Werewolf' ? poin(p, 4, 'meracuni werewolf') : poin(p, -2); });
+    if (kill !== null) for (const p of r.players) {
+      if (!p.alive || p.pick !== kill) continue;
+      if (saved && p.role === 'Guardian') poin(p, 4, 'menyelamatkan nyawa');
+      if (!saved && p.role === 'Werewolf') poin(p, 2, 'memburu mangsa');
+    }
     const dead = [];
     if (kill !== null && !saved) die(r, kill, dead);
     poison.forEach(p => die(r, p.pick, dead));
@@ -91,6 +100,12 @@ function resolve(r) {
     // Rekap suara: siapa kena berapa, dan siapa pemilihnya
     const tally = r.players.map((p, t) => ({ name: p.name, voters: r.players.filter(v => v.alive && v.pick === t).flatMap(v => weight(v) === 2 ? [v.name, v.name + ' 👑'] : [v.name]) }))
       .filter(x => x.voters.length).sort((a, b) => b.voters.length - a.voters.length);
+    for (const p of r.players) {
+      const t = r.players[p.pick];
+      if (!p.alive || !t) continue;
+      if (p.role !== 'Werewolf' && t.role === 'Werewolf') poin(p, out === p.pick ? 3 : 2, 'jeli mencurigai werewolf');
+      if (p.role === 'Werewolf' && out === p.pick && t.role !== 'Werewolf') poin(p, 2, 'pintar menggiring voting');
+    }
     if (out !== null) {
       const dead = [];
       die(r, out, dead);
@@ -105,7 +120,13 @@ function resolve(r) {
   r.players.forEach(p => { p.pick = null; });
   const wolves = r.players.filter(p => p.alive && p.role === 'Werewolf').length;
   const others = r.players.filter(p => p.alive).length - wolves;
-  if (!wolves || wolves >= others) { r.phase = 'end'; r.news += wolves ? ' Werewolf menang!' : ' Warga menang!'; }
+  if (!wolves || wolves >= others) { r.phase = 'end'; r.news += wolves ? ' Werewolf menang!' : ' Warga menang!';
+    const menang = p => (p.role === 'Werewolf') === !!wolves;
+    const main = r.players.filter(p => !p.baru);
+    for (const p of main) { if (menang(p)) poin(p, 5); if (p.alive) poin(p, 2, 'bertahan hidup'); }
+    const m = [...main].sort((a, b) => b.skor - a.skor || menang(b) - menang(a))[0];
+    r.mvp = { name: m.name, av: m.av || 'cowok', role: m.role, skor: m.skor, jasa: (m.jasa || []).slice(0, 3).join(', ') };
+  }
 }
 
 function targets(r, i) {
@@ -123,7 +144,7 @@ function command(r, i, cmd) {
   // Atur jumlah role: hanya host, 7+ pemain, di luar game
   if (cmd?.atur) {
     const { role, ubah } = cmd.atur, now = jumlah(r);
-    if (i !== 0 || active(r) || r.players.length < 7 || !Object.hasOwn(now, role) || ![1, -1].includes(ubah)) return;
+    if (i !== 0 || active(r) || r.players.length < MIN || !Object.hasOwn(now, role) || ![1, -1].includes(ubah)) return;
     const baru = { ...now, [role]: now[role] + ubah };
     if (sah(baru, r.players.length)) r.cfg = baru;
     return;
@@ -158,6 +179,7 @@ function command(r, i, cmd) {
     const { name, role } = r.players[t];
     me.seen = { id: stamp(r), name, role };
     me.note = `Terawangan: ${name} adalah ${role}.`;
+    if (role === 'Werewolf') poin(me, 3, 'membongkar werewolf');
   }
   if (r.players.every(p => !mustAct(r, p) || p.pick !== null)) resolve(r);
 }
@@ -194,10 +216,10 @@ async function hadir(code, name) {
 function view(r, code, i, seen = {}) {
   const me = r.players[i];
   return {
-    code, love: r.lovers?.includes(i) ? r.players[r.lovers.find(x => x !== i)].name : '', day: r.day || 1, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
+    code, mvp: r.phase === 'end' ? r.mvp || null : null, love: r.lovers?.includes(i) ? r.players[r.lovers.find(x => x !== i)].name : '', day: r.day || 1, hold: r.hold > Date.now(), event: r.event || null, seen: me.seen || null, phase: r.phase, news: r.news, note: me.note, host: i === 0, alive: me.alive,
     role: r.phase === 'lobby' || me.baru ? '' : me.role,
     targets: targets(r, i),
-    atur: i === 0 && !active(r) && r.players.length >= 7 ? jumlah(r) : null,
+    atur: i === 0 && !active(r) && r.players.length >= MIN ? jumlah(r) : null,
     canChat: canChat(r, me),
     chat: (r.chat || []).filter(m => !m.wolf || me.role === 'Werewolf' || r.phase === 'end'),
     me: i, players: r.players.map((p, j) => ({
