@@ -233,6 +233,7 @@ const el=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;
 
 const add=(parent,tag,text,cls)=>{const e=el(tag,text);if(cls)e.className=cls;parent.append(e);return e};
 function home(msg){
+  window.suara?.(null);
   chat.hidden=true;msg_.value='';setTrack('lobby');clearTimeout(timer);app.textContent='';foot.textContent='';document.body.dataset.phase='night';
   add(app,'div','🎆','sky');add(app,'h1','Werewolf 2027');add(app,'div','🎉 Selamat Tahun Baru 2027! Edisi spesial pesta tengah malam.','box ny');
   add(app,'div','Desa lagi nggak aman. Cari serigalanya sebelum kalian habis.','box');
@@ -549,6 +550,7 @@ const desc={Werewolf:'Mangsa satu orang tiap malam.',Seer:'Intip role satu orang
 let sel=null,selPhase='';
 let avTerkirim='';
 function render(v){
+  window.suara?.(v);
   app.textContent='';foot.textContent='';document.body.dataset.phase=v.phase;
   chat.querySelector('h3').textContent=v.phase==='day'?'Diskusi: siapa yang di-vote?':'Diskusi';
   if(v.phase!==selPhase||!v.targets.includes(sel))sel=null;
@@ -638,5 +640,7 @@ function resume(){
 resume();
 
 </script><script src="/rolling.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="/voice.js"></script>
 <script src="/update.js"></script>
 </body></html>
