@@ -303,9 +303,11 @@ function tombolUnduh(){
   if(matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone)return;
   const b=add(app,'button','📲 Unduh game','go');
   const info=add(app,'p','');
-  b.onclick=async()=>{
-    if(pasang){pasang.prompt();await pasang.userChoice;pasang=null;return}
-    info.textContent='Di iPhone: buka di Safari, ketuk Bagikan, lalu “Tambah ke Layar Utama”. Di Android: menu ⋮ Chrome, lalu “Instal aplikasi”.';
+  b.onclick=()=>{
+    // iPhone tidak bisa pasang APK
+    if(/iPhone|iPad|iPod/.test(navigator.userAgent)){info.textContent='Di iPhone: buka di Safari, ketuk Bagikan, lalu “Tambah ke Layar Utama”.';return}
+    const a=document.createElement('a');a.href='/werewolf.apk';a.download='werewolf.apk';document.body.append(a);a.click();a.remove();
+    info.textContent='APK sedang diunduh. Buka filenya, lalu izinkan instal kalau diminta.';
   };
 }
 // ---- pilihan latar ----
