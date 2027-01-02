@@ -283,6 +283,7 @@ export default async function handler(req, res) {
       const wolvesWin = r.news.includes('Werewolf menang');
       for (const p of r.players) if (p.acc && !p.baru) {
         await redis('INCR', `games:${p.acc}`);
+        if (p.name === r.mvp?.name) await redis('INCR', `mvps:${p.acc}`);
         if (wolvesWin === (p.role === 'Werewolf')) await redis('INCR', `wins:${p.acc}`);
       }
     }
