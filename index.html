@@ -62,14 +62,6 @@ button:disabled{cursor:default;opacity:.55}
 .eye{animation:peek 1.8s forwards;z-index:1}
 #fx.deal{background:#140c2ef7}
 #fx.deal .stage{display:block;width:100vw;height:14rem;overflow:hidden;font-size:1rem}
-.strip{display:flex;gap:.6rem;width:max-content;padding:1rem 0;margin-left:calc(50% - 3.5rem);animation:roll 3.5s cubic-bezier(.33,1,.68,1) forwards}
-.rc{flex:none;width:7rem;height:11rem;position:relative;transform-style:preserve-3d}
-.rc>div{position:absolute;inset:0;display:grid;place-items:center;align-content:center;border-radius:1rem;border:.2rem solid #f2c14e;background:repeating-linear-gradient(45deg,#35205f 0 .6rem,#2a184d .6rem 1.2rem);font-size:3rem;backface-visibility:hidden}
-.rc:not(.me){animation:dim .4s 3.6s forwards}
-.rc.me{animation:open 1s 3.8s forwards}
-.rc.me>div+div{transform:rotateY(180deg);background:#35205f}
-.rc small{font-size:1rem}
-@keyframes roll{to{translate:-152rem}}
 @keyframes dim{to{opacity:.15}}
 @keyframes open{to{transform:rotateY(180deg) scale(1.15)}}
 #fx.pagi,#fx.dusk{justify-content:flex-end;overflow:hidden;padding-bottom:5rem}
@@ -184,7 +176,9 @@ button:active:not(:disabled){transform:scale(.96);opacity:.75}
 #isi{background:#fff}
 .kar{width:4rem;height:4rem;filter:drop-shadow(0 .25rem .4rem #0006)}
 .role .kar{width:5rem;height:5rem}
-.cards .kar{width:5.5rem;height:5.5rem}
+.cards .kar{width:100%;height:auto;aspect-ratio:1}
+.role .kar{width:6.5rem;height:6.5rem;flex:none}
+.grid .kar{width:5rem;height:5rem}
 </style>
 </head><body>
 <div id="scene" aria-hidden="true"><div id="stars"></div><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 120V80l15-35 15 35 10-20 12 30V75l25-25 25 25v20h20V60l8-25 8 25v30h25l20-45 20 45h15V70l28-28 28 28v25h20l14-50 14 50h15l12-30 12 30 14-45 25 40v50z"/></svg></div>
@@ -462,7 +456,7 @@ let queue=[],playing=false,lastEvent=0,lastSeen=0,first=true;
 function play(){
   if(playing||!queue.length)return;
   playing=true;fxOn=true;music();
-  const [type,html,text,title,bits,ms]=queue.shift();
+  const [type,html,text,title,bits,ms,peran]=queue.shift();
   const fx=document.createElement('div');fx.id='fx';fx.className=type;
   fx.innerHTML='<div class="stage">'+html+'</div><p></p>';
   const info=fx.querySelector('p');info.textContent=text;
@@ -472,6 +466,7 @@ function play(){
   }
   if(bits)fx.insertAdjacentHTML('beforeend',bits);
   document.body.append(fx);
+  if(type==='deal'){fx.tutup=()=>close();window.gulung?.(fx,peran)}
   if(type==='pagi'||type==='dusk'){ // cerita muncul kata demi kata
     info.textContent='';
     text.split(' ').forEach((w,i)=>{const sp=document.createElement('span');sp.textContent=w+' ';sp.style.animationDelay=(1+i*.11)+'s';info.append(sp)});
@@ -514,9 +509,7 @@ function animate(v){
   }}
   // ronde baru: kartu bergeser, berhenti di tengah, lalu terbuka
   if(!first&&v.phase==='night'&&(lastPhase==='lobby'||lastPhase==='end')){
-    const back='<div class="rc"><div>🐺</div></div>';
-    const mine='<div class="rc me"><div>🐺</div><div>'+icon[v.role]+'<small>'+v.role+'</small></div></div>';
-    queue.push(['deal','<div class="strip">'+back.repeat(20)+mine+back.repeat(3)+'</div>','Kamu adalah '+v.role+'. '+desc[v.role],'','',7500]);
+    queue.push(['deal','',  'Kamu adalah '+v.role+'. '+desc[v.role],'','',20000,v.role]);
     malam(1);
   }
   if(!first&&v.phase==='end'&&lastPhase!=='end'&&v.role)result(v);
@@ -644,5 +637,6 @@ function resume(){
 }
 resume();
 
-</script><script src="/update.js"></script>
+</script><script src="/rolling.js"></script>
+<script src="/update.js"></script>
 </body></html>
