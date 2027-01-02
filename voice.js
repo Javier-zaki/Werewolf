@@ -21,11 +21,16 @@ function cekBicara(){
   const kini=Date.now();
   for(const o of v.players){
     const id=idDari(v.code,o.name),p=panggilan.get(id);
-    const bersuara=o.name===saya().name?!!mic?.getAudioTracks()[0]?.enabled&&keras(ukurSaya):!!p?.audio&&!p.audio.muted&&keras(p.ukur);
+    const bersuara=o.name===saya().name?punyaMic&&!!mic.getAudioTracks()[0]?.enabled&&keras(ukurSaya):!!p?.audio&&!p.audio.muted&&keras(p.ukur);
     if(bersuara){lama.set(o.name,kini);terakhir=kini}
   }
   // garis tetap sebentar supaya tidak kedip di sela kata
-  for(const el of document.querySelectorAll('[data-nama]'))el.classList.toggle('bicara',kini-lama.get(el.dataset.nama)<400);
+  for(const el of document.querySelectorAll('[data-nama]')){
+    const nama=el.dataset.nama;
+    el.classList.toggle('bicara',kini-lama.get(nama)<400);
+    // tanda speaker: diri sendiri, atau teman yang suaranya sudah tersambung
+    el.classList.toggle('spk',nama===saya().name||!!panggilan.get(idDari(v.code,nama))?.audio);
+  }
   window.kecilkanMusik?.(kini-terakhir<2000);
 }
 // Server TURN (perlu kalau pemain beda jaringan / pakai data seluler dan suara tidak tersambung).
@@ -36,24 +41,31 @@ const opsi=TURN.length?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'
 addEventListener('click',()=>{for(const p of panggilan.values())if(p.audio?.paused)p.audio.play().catch(()=>{});ctx?.resume()});
 const idDari=(code,nama)=>{let h=5381;for(const c of nama.toLowerCase())h=(h*33^c.codePointAt(0))>>>0;return 'ww27-'+code+'-'+h.toString(36)};
 
-const btn=document.createElement('button');
-btn.style.cssText='position:fixed;left:.8rem;bottom:calc(4.5rem + env(safe-area-inset-bottom));z-index:8;width:auto;padding:.6rem 1rem;border-radius:2rem;background:#2c2c40ee;box-shadow:0 .4rem 1rem #0007';
-btn.hidden=true;document.body.append(btn);
+// mic = suara yang dikirim (sunyi dulu), punyaMic = sudah pakai mic asli
+let punyaMic=false;
+const bar=document.createElement('div');
+bar.style.cssText='position:fixed;left:.8rem;bottom:calc(4.5rem + env(safe-area-inset-bottom));z-index:8;display:flex;gap:.5rem';
+const tombol=()=>{const b=document.createElement('button');b.style.cssText='width:auto;margin:0;padding:.6rem 1rem;border-radius:2rem;background:#2c2c40ee;box-shadow:0 .4rem 1rem #0007';bar.append(b);return b};
+const spk=tombol(),btn=tombol();
+bar.hidden=true;document.body.append(bar);
+const css=document.createElement('style');css.textContent='[hidden]{display:none!important}[data-nama]{position:relative}[data-nama].spk::after{content:"🔊";position:absolute;top:.2rem;right:.3rem;font-size:.9rem}';document.head.append(css);
 
 const saya=()=>v?.players[v.me];
 // Boleh bicara: lobby, siang (kalau masih hidup), dan setelah game selesai
 const bolehBicara=()=>!!v&&(v.phase==='lobby'||v.phase==='end'||(v.phase==='day'&&saya().alive));
 
 function atur(){
-  btn.hidden=!v;
+  bar.hidden=!v;
   if(!v)return;
-  mic?.getAudioTracks().forEach(t=>{t.enabled=bolehBicara()&&!bisu});
+  if(punyaMic)mic.getAudioTracks().forEach(t=>{t.enabled=bolehBicara()&&!bisu});
   // Suara yang masuk juga disaring: malam senyap, pemain mati tidak terdengar saat game
   for(const [id,p] of panggilan){
     const o=v.players.find(x=>idDari(v.code,x.name)===id);
     if(p.audio)p.audio.muted=!o||v.phase==='night'||(v.phase==='day'&&!o.alive);
   }
-  btn.textContent=!aktif?'🎙️ Gabung suara':!bolehBicara()?(v.phase==='night'?'🌙 Mic mati (malam)':'💀 Mic mati'):bisu?'🔇 Mic mati':(n=>n?'🎙️ Mic nyala ('+n+' teman)':'⏳ Menunggu teman…')([...panggilan.values()].filter(p=>p.audio).length);
+  const n=[...panggilan.values()].filter(p=>p.audio).length;
+  spk.textContent=aktif?'🔊 Speaker ('+n+')':'🔈 Speaker mati';
+  btn.textContent=!bolehBicara()?(v.phase==='night'?'🌙 Mic mati (malam)':'💀 Mic mati'):punyaMic&&!bisu?'🎙️ Mic nyala':'🔇 Mic mati';
 }
 function terima(call){
   const id=call.peer,p={call,audio:null};
@@ -94,18 +106,35 @@ function keluar(){
   aktif=false;clearInterval(timer);
   for(const p of panggilan.values()){p.call.close();if(p.audio){p.audio.srcObject=null;p.audio.remove()}}
   panggilan.clear();peer?.destroy();peer=null;
-  mic?.getTracks().forEach(t=>t.stop());mic=null;
+  mic?.getTracks().forEach(t=>t.stop());mic=null;punyaMic=false;
   clearInterval(pantau);ctx?.close();ctx=ukurSaya=null;lama.clear();terakhir=0;
-  document.querySelectorAll('.bicara').forEach(el=>el.classList.remove('bicara'));
+  document.querySelectorAll('[data-nama]').forEach(el=>el.classList.remove('bicara','spk'));
   window.kecilkanMusik?.(false);
 }
+// Speaker: gabung sebagai pendengar, tidak perlu izin mic
+function dengar(){
+  if(aktif)return true;
+  if(!window.Peer||!window.RTCPeerConnection){spk.textContent='Voice tidak didukung';return false}
+  ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+  mic=ctx.createMediaStreamDestination().stream;
+  aktif=true;sambung();pantau=setInterval(cekBicara,100);timer=setInterval(()=>{hubungi();atur()},5000);
+  return true;
+}
+spk.onclick=()=>{if(aktif)keluar();else dengar();atur()};
+// Mic: ikut bicara (otomatis menyalakan speaker juga)
 btn.onclick=async()=>{
-  if(aktif){if(bolehBicara())bisu=!bisu;return atur()}
-  if(!window.Peer||!navigator.mediaDevices){btn.textContent='Voice tidak didukung';return}
+  if(!bolehBicara()||!dengar())return;
+  if(punyaMic){bisu=!bisu;return atur()}
   btn.disabled=true;
   try{
-    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    if(v){aktif=true;bisu=false;try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume();ukurSaya=pengukur(mic);pantau=setInterval(cekBicara,100)}catch(e){}sambung();timer=setInterval(()=>{hubungi();atur()},5000);atur()}else keluar();
+    const asli=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(!aktif||!v)asli.getTracks().forEach(t=>t.stop());
+    else{
+      mic=asli;punyaMic=true;bisu=false;ukurSaya=pengukur(asli);
+      // ganti suara sunyi dengan mic di sambungan yang sudah ada
+      for(const p of panggilan.values())for(const x of p.call.peerConnection?.getSenders()||[])x.replaceTrack(asli.getAudioTracks()[0]).catch(()=>{});
+      atur();
+    }
   }catch(e){btn.textContent='Izin mic ditolak'}
   btn.disabled=false;
 };
