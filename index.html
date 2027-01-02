@@ -204,8 +204,22 @@ function remember(s){
 function forget(){
   sessionStorage.removeItem('wwSesi');localStorage.removeItem('wwSesi');
 }
-function leave(){
-  if(!confirm('Keluar dari room ini?'))return;
+// dialog konfirmasi buatan sendiri
+function tanya(judul,isi,ya){
+  return new Promise(ok=>{
+    document.getElementById('tanya')?.remove();
+    const d=document.createElement('div');d.id='tanya';
+    d.style.cssText='position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:1.5rem;background:#0009;backdrop-filter:blur(8px)';
+    d.innerHTML='<div role="dialog" aria-modal="true" style="width:min(20rem,100%);text-align:center;background:#2c2c40;color:#fff;border-radius:1.6rem;padding:1.4rem"><b style="font-size:1.25rem"></b><p></p><button style="background:#e5484d;border:0;color:#fff"></button><button style="color:#fff">Batal</button></div>';
+    d.querySelector('b').textContent=judul;d.querySelector('p').textContent=isi;
+    const [y,n]=d.querySelectorAll('button');y.textContent=ya;
+    const tutup=h=>{d.remove();ok(h)};
+    y.onclick=()=>tutup(true);n.onclick=()=>tutup(false);
+    document.body.append(d);
+  });
+}
+async function leave(){
+  if(!await tanya('Keluar room?','Kamu akan keluar dari room ini.','Keluar'))return;
   forget();session=null;home();
 }
 const chat=document.getElementById('chat'),log=document.getElementById('log'),msg_=document.getElementById('msg'),kirim=document.getElementById('kirim');
@@ -615,7 +629,7 @@ function render(v){
     // host bisa kick pemain lain di lobby / setelah game selesai
     if(v.host&&i>0&&(v.phase==='lobby'||v.phase==='end')){
       add(b,'small','❌ Kick');b.disabled=false;
-      b.onclick=()=>{if(confirm('Kick '+p.name+'?'))send({kick:p.name})};
+      b.onclick=async()=>{if(await tanya('Kick pemain?',p.name+' akan dikeluarkan dari room.','Kick'))send({kick:p.name})};
     }
   });
   if(v.targets.length){
