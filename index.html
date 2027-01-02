@@ -633,11 +633,26 @@ function render(v){
     if(simpan&&AVATAR[simpan]&&simpan!==mine&&avTerkirim!==v.code){avTerkirim=v.code;send({avatar:simpan})}
     const box=add(app,'div','','box');add(box,'b','Pilih avatar kamu');
     const row=add(box,'div','','grid');
-    for(const [id,label] of Object.entries(AVATAR)){
-      const t=add(row,'button','',id===mine?'sel':'');add(t,'b','').innerHTML=karakter(id);add(t,'span',label);
-      t.onclick=()=>{localStorage.wwAv=id;avTerkirim=v.code;send({avatar:id})};
-    }
-  }
+    const tombol=(wadah,id,klik)=>{const t=add(wadah,'button','',id===mine?'sel':'');add(t,'b','').innerHTML=karakter(id);add(t,'span',AVATAR[id]);
+      t.onclick=()=>{localStorage.wwAv=id;avTerkirim=v.code;send({avatar:id});if(klik)klik()}};
+    const semua=Object.keys(AVATAR),depan=semua.slice(0,6);
+    // avatar yang sedang dipakai selalu kelihatan di depan
+    if(AVATAR[mine]&&!depan.includes(mine))depan[5]=mine;
+    depan.forEach(id=>tombol(row,id));
+    const lagi=add(box,'button','⋯');lagi.setAttribute('aria-label','Avatar lainnya');
+    lagi.style.cssText='display:block;width:3.6rem;margin:.5rem 0 0 auto;padding:.2rem;font-size:1.5rem';
+    lagi.onclick=()=>{
+      const d=document.createElement('div');d.id='avlayer';
+      d.style.cssText='position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:#000a';
+      const tutup=()=>d.remove();d.onclick=e=>{if(e.target===d)tutup()};
+      const isi=add(d,'div','','box');
+      isi.style.cssText='width:min(28rem,100%);max-height:75vh;overflow-y:auto;margin:0;border-radius:1.6rem 1.6rem 0 0;background:#2c2c40;padding-bottom:calc(1rem + env(safe-area-inset-bottom))';
+      add(isi,'b','Semua avatar');
+      const g2=add(isi,'div','','grid');semua.forEach(id=>tombol(g2,id,tutup));
+      add(isi,'button','Tutup').onclick=tutup;
+      document.getElementById('avlayer')?.remove();document.body.append(d);
+    };
+  }else document.getElementById('avlayer')?.remove();
   let ok;
   v.players.forEach((p,i)=>{
     const can=v.targets.includes(i);
