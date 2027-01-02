@@ -28,6 +28,12 @@ function cekBicara(){
   for(const el of document.querySelectorAll('[data-nama]'))el.classList.toggle('bicara',kini-lama.get(el.dataset.nama)<400);
   window.kecilkanMusik?.(kini-terakhir<2000);
 }
+// Server TURN (perlu kalau pemain beda jaringan / pakai data seluler dan suara tidak tersambung).
+// Isi dari akun penyedia TURN, contoh: {urls:'turn:ALAMAT:3478',username:'USER',credential:'PASSWORD'}
+const TURN=[];
+const opsi=TURN.length?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},...TURN]}}:undefined;
+// Kalau browser menahan suara, putar lagi pada ketukan berikutnya
+addEventListener('click',()=>{for(const p of panggilan.values())if(p.audio?.paused)p.audio.play().catch(()=>{});ctx?.resume()});
 const idDari=(code,nama)=>{let h=5381;for(const c of nama.toLowerCase())h=(h*33^c.codePointAt(0))>>>0;return 'ww27-'+code+'-'+h.toString(36)};
 
 const btn=document.createElement('button');
@@ -47,14 +53,16 @@ function atur(){
     const o=v.players.find(x=>idDari(v.code,x.name)===id);
     if(p.audio)p.audio.muted=!o||v.phase==='night'||(v.phase==='day'&&!o.alive);
   }
-  btn.textContent=!aktif?'🎙️ Gabung suara':!bolehBicara()?(v.phase==='night'?'🌙 Mic mati (malam)':'💀 Mic mati'):bisu?'🔇 Mic mati':'🎙️ Mic nyala ('+[...panggilan.values()].filter(p=>p.audio).length+')';
+  btn.textContent=!aktif?'🎙️ Gabung suara':!bolehBicara()?(v.phase==='night'?'🌙 Mic mati (malam)':'💀 Mic mati'):bisu?'🔇 Mic mati':(n=>n?'🎙️ Mic nyala ('+n+' teman)':'⏳ Menunggu teman…')([...panggilan.values()].filter(p=>p.audio).length);
 }
 function terima(call){
   const id=call.peer,p={call,audio:null};
   panggilan.get(id)?.call.close();panggilan.set(id,p);
-  call.on('stream',s=>{p.audio??=new Audio();p.audio.srcObject=s;p.audio.play().catch(()=>{});try{p.ukur=pengukur(s)}catch(e){}atur()});
-  const hapus=()=>{if(panggilan.get(id)===p){if(p.audio)p.audio.srcObject=null;panggilan.delete(id);atur()}};
+  call.on('stream',s=>{if(!p.audio){p.audio=document.createElement('audio');p.audio.autoplay=true;p.audio.setAttribute('playsinline','');document.body.append(p.audio)}p.audio.srcObject=s;p.audio.play().catch(()=>{});try{p.ukur=pengukur(s)}catch(e){}atur()});
+  const hapus=()=>{if(p.audio){p.audio.srcObject=null;p.audio.remove()}if(panggilan.get(id)===p){panggilan.delete(id);atur()}};
   call.on('close',hapus);call.on('error',hapus);
+  // Sambungan gagal: buang supaya dicoba ulang
+  call.on('iceStateChanged',s=>{if(s==='failed'){call.close();hapus()}});
   // Panggilan yang tidak tersambung dalam 12 detik dibuang, nanti dicoba lagi
   setTimeout(()=>{if(!p.audio){call.close();hapus()}},12000);
 }
@@ -69,7 +77,7 @@ function hubungi(){
 }
 function sambung(){
   kode=v.code;
-  peer=new Peer(idDari(v.code,saya().name));
+  peer=new Peer(idDari(v.code,saya().name),opsi);
   peer.on('open',hubungi);
   peer.on('call',call=>{
     // Hanya terima dari pemain yang memang ada di room
@@ -77,11 +85,14 @@ function sambung(){
     call.answer(mic);terima(call);
   });
   peer.on('disconnected',()=>setTimeout(()=>{if(peer&&!peer.destroyed)peer.reconnect()},2000));
-  peer.on('error',e=>{if(e.type==='unavailable-id'){const p=peer;peer=null;p.destroy();setTimeout(()=>{if(aktif&&v&&!peer)sambung()},4000)}});
+  peer.on('error',e=>{
+    // Teman belum gabung suara: lupakan panggilan itu, dicoba lagi 5 detik kemudian
+    if(e.type==='peer-unavailable'){const id=e.message.split(' ').pop(),p=panggilan.get(id);if(p){panggilan.delete(id);p.call.close()}}
+    if(e.type==='unavailable-id'){const p=peer;peer=null;p.destroy();setTimeout(()=>{if(aktif&&v&&!peer)sambung()},4000)}});
 }
 function keluar(){
   aktif=false;clearInterval(timer);
-  for(const p of panggilan.values()){p.call.close();if(p.audio)p.audio.srcObject=null}
+  for(const p of panggilan.values()){p.call.close();if(p.audio){p.audio.srcObject=null;p.audio.remove()}}
   panggilan.clear();peer?.destroy();peer=null;
   mic?.getTracks().forEach(t=>t.stop());mic=null;
   clearInterval(pantau);ctx?.close();ctx=ukurSaya=null;lama.clear();terakhir=0;
