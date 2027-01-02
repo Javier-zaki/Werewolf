@@ -9,15 +9,20 @@ const siap=Promise.all(ROLES.map(r=>new Promise(ok=>{const i=new Image();i.onloa
 const s=document.createElement('style');
 s.textContent=`
 #fx.deal .stage{display:block;width:100vw;height:auto;font-size:1rem;overflow:hidden;padding:1.2rem 0;position:relative;animation:none}
+#fx.deal{background:radial-gradient(circle at 50% 45%,#3d2470,#160d33 55%,#070414);overflow:hidden}
+#fx.deal::before{content:'Mengocok kartu…';font:700 2.4rem/1.2 'Grenze Gotisch',serif;color:#ffca5c}
+#fx.deal.dapat::before{content:'Ini kartumu';margin-bottom:.4rem}
+#fx.deal:not(.dapat) .stage{-webkit-mask:linear-gradient(90deg,#0000,#000 28%,#000 72%,#0000);mask:linear-gradient(90deg,#0000,#000 28%,#000 72%,#0000)}
+.kr{box-shadow:inset 0 0 0 1px #ffca5c66}
 #fx.deal>p{visibility:hidden;max-width:22rem;margin:.6rem 1rem}
 #fx.deal.dapat>p{visibility:visible;animation:in .6s}
-.jalur{display:flex;gap:12px;width:max-content;margin-left:calc(50% - 68px);will-change:transform}
+.jalur{display:flex;justify-self:start;gap:12px;width:max-content;margin-left:calc(50% - 68px);will-change:transform}
 .kr{flex:none;width:136px;height:181px;border-radius:12px;background:#2a1850;display:grid;place-items:center;overflow:hidden}
-.kr img,.hasil img{width:100%;height:100%;object-fit:cover;display:block}
+.kr img,.dapatkartu img{width:100%;height:100%;object-fit:cover;display:block}
 .penunjuk{box-sizing:border-box;position:absolute;left:calc(50% - 74px);top:.8rem;width:148px;height:195px;border:3px solid #ffca5c;border-radius:16px;box-shadow:0 0 1.5rem #ffca5c;pointer-events:none}
-.hasil{position:relative;width:min(72vw,18rem,46vh);aspect-ratio:3/4;margin:0 auto;border-radius:18px;overflow:hidden;box-shadow:0 0 2.5rem #ffca5c;animation:dapat 1s cubic-bezier(.2,1.4,.35,1) both}
-.hasil::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#fff9 50%,transparent 65%);translate:-110% 0;animation:kilau 1.4s .8s}
-.sinar{position:absolute;left:50%;top:50%;width:200vmax;height:200vmax;margin:-100vmax;background:repeating-conic-gradient(#ffca5c26 0 8deg,transparent 8deg 20deg);-webkit-mask:radial-gradient(#000 0,transparent 35%);mask:radial-gradient(#000 0,transparent 35%);animation:putarsinar 14s linear infinite}
+.dapatkartu{position:relative;width:min(72vw,18rem,42vh);aspect-ratio:3/4;margin:0 auto;border-radius:18px;overflow:hidden;box-shadow:0 0 2.5rem #ffca5c;animation:dapat 1s cubic-bezier(.2,1.4,.35,1) both}
+.dapatkartu::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#fff9 50%,transparent 65%);translate:-110% 0;animation:kilau 1.4s .8s}
+.sinarkartu{position:absolute;left:50%;top:50%;width:200vmax;height:200vmax;margin:-100vmax;background:repeating-conic-gradient(#ffca5c26 0 8deg,transparent 8deg 20deg);-webkit-mask:radial-gradient(#000 0,transparent 35%);mask:radial-gradient(#000 0,transparent 35%);animation:putarsinar 14s linear infinite}
 .percik{position:absolute;left:50%;top:50%;width:8px;height:8px;border-radius:50%;background:#ffd979;animation:percik 1.2s ease-out forwards}
 @keyframes dapat{from{scale:.35;rotate:y 540deg;opacity:0}30%{opacity:1}}
 @keyframes kilau{to{translate:110% 0}}
@@ -53,8 +58,8 @@ window.gulung=async(fx,role)=>{
   const dapat=()=>{
     if(!fx.isConnected)return;
     stage.textContent='';stage.style.overflow='visible';
-    const sinar=document.createElement('div');sinar.className='sinar';
-    const kartu=document.createElement('div');kartu.className='hasil';
+    const sinar=document.createElement('div');sinar.className='sinarkartu';
+    const kartu=document.createElement('div');kartu.className='dapatkartu';
     const img=new Image();img.src=src(role);img.alt=role;kartu.append(img);
     stage.append(sinar,kartu);
     for(let i=0;i<28;i++){const b=document.createElement('i');b.className='percik';const a=i/28*6.283,r=130+Math.random()*90;b.style.setProperty('--x',Math.cos(a)*r+'px');b.style.setProperty('--y',Math.sin(a)*r+'px');b.style.animationDelay='.5s';b.style.opacity=.9;stage.append(b)}
