@@ -310,15 +310,22 @@ function panduanIOS(){
 function tombolUnduh(){
   // Sudah dipasang (dibuka dari ikon di HP): tombol tidak perlu tampil
   if(matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone)return;
-  const b=add(app,'button','📲 Unduh game','go');
-  const info=add(app,'p','');
-  b.onclick=()=>{
-    // iPhone tidak bisa pasang APK
-    if(/iPhone|iPad|iPod/.test(navigator.userAgent)){panduanIOS();return}
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const box=add(app,'div','','box');add(box,'b','Unduh game');
+  const apk=ios?null:add(box,'button','🤖 Versi APK (Android)','go');
+  const pwa=add(box,'button',ios?'📲 Versi PWA (iPhone)':'📲 Versi PWA','go');
+  const info=add(box,'div','');
+  if(apk)apk.onclick=()=>{
     const a=document.createElement('a');a.href='/werewolf.apk';a.download='werewolf.apk';document.body.append(a);a.click();a.remove();
     info.textContent='APK sedang diunduh. Buka filenya, lalu izinkan instal kalau diminta.';
   };
+  pwa.onclick=async()=>{
+    if(ios){panduanIOS();return}
+    if(pasang){pasang.prompt();await pasang.userChoice;pasang=null;return}
+    info.textContent='Buka menu ⋮ di Chrome, lalu pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.';
+  };
 }
+
 // ---- pilihan latar ----
 function setBg(x){document.body.dataset.bg=localStorage.wwBg=x}
 function picker(){
