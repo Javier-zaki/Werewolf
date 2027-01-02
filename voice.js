@@ -33,17 +33,15 @@ function cekBicara(){
   }
   window.kecilkanMusik?.(kini-terakhir<2000);
 }
-// Server TURN (Metered): perantara suara supaya bisa ngobrol dari jaringan mana saja.
-// Isi password di antara tanda kutip di bawah ini.
-const TURN_PASSWORD='ywHkUrXN8OWvBwLW';
-const akun={username:'f66241925499bfd0743ac03c',credential:TURN_PASSWORD};
-const opsi=TURN_PASSWORD?{config:{iceServers:[
-  {urls:'stun:stun.relay.metered.ca:80'},
-  {urls:'turn:global.relay.metered.ca:80',...akun},
-  {urls:'turn:global.relay.metered.ca:80?transport=tcp',...akun},
-  {urls:'turn:global.relay.metered.ca:443',...akun},
-  {urls:'turns:global.relay.metered.ca:443?transport=tcp',...akun}
-]}}:undefined;
+// Server TURN: Metered + ExpressTURN sebagai cadangan. Isi password masing-masing di antara tanda kutip.
+const PASS_METERED='ywHkUrXN8OWvBwLW';
+const PASS_EXPRESS='Jy+K1MFOF6VxS9p4MreKyUjTfEU=';
+const server=[{urls:'stun:stun.l.google.com:19302'}];
+if(PASS_METERED)server.push({urls:['turn:global.relay.metered.ca:80','turns:global.relay.metered.ca:443?transport=tcp'],
+  username:'f66241925499bfd0743ac03c',credential:PASS_METERED});
+if(PASS_EXPRESS)server.push({urls:['turn:free.expressturn.com:3478','turn:free.expressturn.com:3478?transport=tcp'],
+  username:'000000002114310771',credential:PASS_EXPRESS});
+const opsi=server.length>1?{config:{iceServers:server}}:undefined;
 // Kalau browser menahan suara, putar lagi pada ketukan berikutnya
 addEventListener('click',()=>{for(const p of panggilan.values())if(p.audio?.paused)p.audio.play().catch(()=>{});ctx?.resume()});
 const idDari=(code,nama)=>{let h=5381;for(const c of nama.toLowerCase())h=(h*33^c.codePointAt(0))>>>0;return 'ww27-'+code+'-'+h.toString(36)};
