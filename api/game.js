@@ -253,7 +253,7 @@ export default async function handler(req, res) {
     const before = r.phase;
     if (cmd && typeof cmd.avatar === 'string') {
       // Avatar cuma bisa diganti di luar permainan
-      if (['cowok', 'cewek', 'kucing', 'robot', 'alien', 'hantu'].includes(cmd.avatar) && (r.phase === 'lobby' || r.phase === 'end')) r.players[i].av = cmd.avatar;
+      if (['cowok', 'cewek', 'kucing', 'robot', 'alien', 'hantu', 'ninja', 'vampir', 'bajak', 'astro', 'samurai', 'rubah', 'kelinci', 'panda', 'iblis', 'malaikat', 'zombie', 'koboi', 'putri', 'gamer'].includes(cmd.avatar) && (r.phase === 'lobby' || r.phase === 'end')) r.players[i].av = cmd.avatar;
     } else if (cmd && typeof cmd.chat === 'string') say(r, i, cmd.chat, cmd.balas);
     else if (cmd !== undefined) command(r, i, cmd);
     await redis('SET', `room:${code}`, JSON.stringify(r), 'EX', 21600);
