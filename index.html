@@ -99,7 +99,9 @@ button:disabled{cursor:default;opacity:.55}
 #log{max-height:11rem;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:.4rem 1rem}
 #log p{margin:.3rem 0;overflow-wrap:anywhere}
 #log b{color:var(--acc)}
-#log .wolf b{color:#ff8a95}
+#log .wolf{font-style:italic}
+.grid button.bicara>b{border-radius:1rem;outline:3px solid #3ddc84;outline-offset:1px;animation:bicara .8s ease-in-out infinite alternate}
+@keyframes bicara{to{box-shadow:0 0 .9rem 3px #3ddc84}}
 #say{display:flex;gap:.5rem;align-items:center}
 #say button{width:auto}
 /* suasana desa */
@@ -214,6 +216,9 @@ function showChat(v){
     const p=document.createElement('p'),b=document.createElement('b');
     if(m.wolf)p.className='wolf';
     b.textContent=(m.wolf?'🐺 ':'')+m.name+': ';
+    // warna nama otomatis: beda untuk tiap pemain, sama di semua HP
+    const n=v.players.findIndex(x=>x.name===m.name);
+    if(n>=0)b.style.color='hsl('+Math.round(n*137.5+40)%360+' 85% 70%)';
     p.append(b,m.text);log.append(p);
   }
   if(!log.childElementCount)log.textContent='Belum ada pesan.';
@@ -412,6 +417,8 @@ function setTrack(phase){
 lagu.ontimeupdate=()=>{$('isi').style.width=(lagu.currentTime/lagu.duration*100||0)+'%'};
 lagu.onplay=lagu.onpause=()=>$('disc').classList.toggle('putar',!lagu.paused);
 lagu.onended=()=>putar(idx+1);
+// musik jadi latar belakang saat ada yang bicara lewat mic (dipanggil voice.js)
+window.kecilkanMusik=kecil=>{lagu.volume=kecil?.08:.5};
 $('prev').onclick=()=>{paused=false;putar(idx-1)};
 $('next').onclick=()=>{paused=false;putar(idx+1)};
 $('jeda').onclick=()=>{paused=!paused;music()};
@@ -601,6 +608,7 @@ function render(v){
     const can=v.targets.includes(i);
     const b=add(g,'button','',(can?'can ':'')+(sel===i?'sel ':'')+(p.alive?'':'dead'));
     add(b,'b','').innerHTML=karakter(!p.alive?'mati':p.role||p.av);add(b,'span',p.name);add(b,'small',p.role);
+    b.dataset.nama=p.name;
     if(p.afk){add(b,'small','💤 AFK');b.style.borderStyle='dashed'}
     b.disabled=!can;
     b.onclick=()=>{sel=i;render(v)};
