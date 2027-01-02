@@ -45,9 +45,18 @@ const KARAKTER={
   Cupid:{latar:'#f06f95',rambut:'#ffe08a',model:'poni',mata:'#ff4f86',baju:'#fff',belakang:P('M30 70Q2 40 4 74Q8 92 30 86ZM70 70Q98 40 96 74Q92 92 70 86Z','#fff'),depan:E(50,7,17,4,'none','stroke="#ffd45e" stroke-width="2.5"')+P('M50 99l-8-8c-3-5 4-9 8-3c4-6 11-2 8 3z','#ff3b6b')},
   'Kepala Desa':{latar:'#8c2f45',rambut:'#d7d9e6',model:'pendek',mata:'#c27a12',baju:'#5c1526',depan:P('M30 20L27 2L40 11L50 0L60 11L73 2L70 20Q50 14 30 20Z','#ffcd52')+G('M30 84L50 96L70 84','#ffcd52',3)}
 };
-function karakter(id){
+function gambarVektor(id){
   const isi=id==='mati'
     ?'<rect width="100" height="100" rx="24" fill="#3a3d4e"/>'+P('M26 90V42a24 26 0 0 1 48 0v48z','#a6abbd')+P('M46 34h8v12h12v8H54v24h-8V54H34v-8h12z','#4a4f63')+P('M8 88h84v12H8z','#2f4d2c')
     :orang(KARAKTER[id]||KARAKTER.cowok);
   return '<svg class="kar" viewBox="0 0 100 100" aria-hidden="true">'+isi+'</svg>';
+}
+
+// Kalau ada file ilustrasi di folder utama (mis. werewolf.jpg), itu yang dipakai. Kalau tidak, pakai vektor.
+const FOTO={Warga:'warga',Werewolf:'werewolf',Seer:'seer',Guardian:'guardian',Penyihir:'penyihir',Pemburu:'pemburu',Cupid:'cupid','Kepala Desa':'kepala-desa'};
+const TANPA_FOTO=new Set();
+function pakaiVektor(img){TANPA_FOTO.add(img.dataset.role);img.outerHTML=gambarVektor(img.dataset.role)}
+function karakter(id){
+  if(!FOTO[id]||TANPA_FOTO.has(id))return gambarVektor(id);
+  return '<img class="kar" style="object-fit:cover;object-position:top;border-radius:22%" src="/'+FOTO[id]+'.jpg" data-role="'+id+'" onerror="pakaiVektor(this)" alt="">';
 }
