@@ -2,6 +2,32 @@
 (()=>{
 let v=null,peer=null,mic=null,aktif=false,bisu=false,timer,kode='';
 const panggilan=new Map(); // id -> {call, audio}
+
+// Deteksi siapa yang bicara dari keras-lemahnya suara
+let ctx,ukurSaya,pantau,terakhir=0;
+const buf=new Uint8Array(512);
+function pengukur(stream){
+  const a=ctx.createAnalyser();a.fftSize=512;ctx.createMediaStreamSource(stream).connect(a);return a;
+}
+function keras(a){
+  if(!a)return false;
+  a.getByteTimeDomainData(buf);
+  let t=0;for(const x of buf)t+=(x-128)**2;
+  return Math.sqrt(t/buf.length)>4; // ambang suara; naikkan kalau terlalu peka
+}
+const lama=new Map(); // nama -> kapan terakhir bersuara
+function cekBicara(){
+  if(!v)return;
+  const kini=Date.now();
+  for(const o of v.players){
+    const id=idDari(v.code,o.name),p=panggilan.get(id);
+    const bersuara=o.name===saya().name?!!mic?.getAudioTracks()[0]?.enabled&&keras(ukurSaya):!!p?.audio&&!p.audio.muted&&keras(p.ukur);
+    if(bersuara){lama.set(o.name,kini);terakhir=kini}
+  }
+  // garis tetap sebentar supaya tidak kedip di sela kata
+  for(const el of document.querySelectorAll('[data-nama]'))el.classList.toggle('bicara',kini-lama.get(el.dataset.nama)<400);
+  window.kecilkanMusik?.(kini-terakhir<2000);
+}
 const idDari=(code,nama)=>{let h=5381;for(const c of nama.toLowerCase())h=(h*33^c.codePointAt(0))>>>0;return 'ww27-'+code+'-'+h.toString(36)};
 
 const btn=document.createElement('button');
@@ -26,7 +52,7 @@ function atur(){
 function terima(call){
   const id=call.peer,p={call,audio:null};
   panggilan.get(id)?.call.close();panggilan.set(id,p);
-  call.on('stream',s=>{p.audio??=new Audio();p.audio.srcObject=s;p.audio.play().catch(()=>{});atur()});
+  call.on('stream',s=>{p.audio??=new Audio();p.audio.srcObject=s;p.audio.play().catch(()=>{});try{p.ukur=pengukur(s)}catch(e){}atur()});
   const hapus=()=>{if(panggilan.get(id)===p){if(p.audio)p.audio.srcObject=null;panggilan.delete(id);atur()}};
   call.on('close',hapus);call.on('error',hapus);
   // Panggilan yang tidak tersambung dalam 12 detik dibuang, nanti dicoba lagi
@@ -58,6 +84,9 @@ function keluar(){
   for(const p of panggilan.values()){p.call.close();if(p.audio)p.audio.srcObject=null}
   panggilan.clear();peer?.destroy();peer=null;
   mic?.getTracks().forEach(t=>t.stop());mic=null;
+  clearInterval(pantau);ctx?.close();ctx=ukurSaya=null;lama.clear();terakhir=0;
+  document.querySelectorAll('.bicara').forEach(el=>el.classList.remove('bicara'));
+  window.kecilkanMusik?.(false);
 }
 btn.onclick=async()=>{
   if(aktif){if(bolehBicara())bisu=!bisu;return atur()}
@@ -65,7 +94,7 @@ btn.onclick=async()=>{
   btn.disabled=true;
   try{
     mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    if(v){aktif=true;bisu=false;sambung();timer=setInterval(()=>{hubungi();atur()},5000);atur()}else keluar();
+    if(v){aktif=true;bisu=false;try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume();ukurSaya=pengukur(mic);pantau=setInterval(cekBicara,100)}catch(e){}sambung();timer=setInterval(()=>{hubungi();atur()},5000);atur()}else keluar();
   }catch(e){btn.textContent='Izin mic ditolak'}
   btn.disabled=false;
 };
